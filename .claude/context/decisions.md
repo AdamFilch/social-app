@@ -11,7 +11,7 @@ Settled with Adam on 2026-10-19 in a question round about the open points in the
 | Q5 | Hobbies come from a fixed preset list, no custom hobbies |
 | Q6 | Two call buttons (audio and video); camera can be turned on or off during a call; turning it on starts ARKit and effects |
 | Q7 | Missed calls: a notification plus an in-app call history, no voicemail |
-| Q8 | Accounts pair with a one-time invite link after Sign in with Apple |
+| Q8 | Accounts use Sign in with Apple, then pair with one invite shared as a link, a QR code or a 6-character short code (e.g. K7M-Q2P) |
 | Q9 | Presets: reading (chapters), TV shows (season and episode), video games |
 | Q10 | Every hobby gets a daily "did it today" check-in plus a +1 button |
 | Q11 | Mac Apple Books helper stays as a later idea |
@@ -23,7 +23,7 @@ Settled with Adam on 2026-10-19 in a question round about the open points in the
 | Q17 | Games track both percent complete and hours played |
 | Q18 | Widget shows each person's most recently logged item, with an option to pin one item |
 | Q19 | "Did it today" is per hobby; +1 is per item |
-| Q20 | Notes, call history and hobby logs are kept forever |
+| Q20 | Notes, sounds, call history and hobby logs are kept for as long as the pair lasts; when a pair ends they are hidden from both people at once and purged (rows and files) 7 days after leaving, unless the same two people pair again within those 7 days |
 | Q21 | Game +1 adds one hour; percent is set by hand in the app |
 | Q22 | TV +1 moves to the next episode and rolls into the next season using TMDB episode counts |
 | Q23 | Each person's avatar is an initial on a pastel tint saved on their profile; a photo comes later |

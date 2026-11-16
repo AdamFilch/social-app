@@ -13,6 +13,7 @@ Private iOS 18+ app (Swift/SwiftUI) with a Supabase backend. Start with [.claude
 | `supabase/tests/database/` | pgTAP tests |
 | `supabase/functions/tests/` | Deno tests for the Edge Functions |
 | `.claude/prds/` | Numbered tickets for the developer agent |
+| `.claude/open-items.md` | Every open question, spike, TBD and parked item. Add a row whenever you leave something unresolved; delete it once settled |
 
 ## Backend
 
