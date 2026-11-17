@@ -1,0 +1,877 @@
+<title>Buttercup Pairing</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap">
+<style>
+/* Layout: the same working sheet as the Sounds and Notes mockups. Decisions, then each state as an iPhone 11 with notes beside it, then questions. The switch flips every phone between its labelled mode, all light or all dark. */
+:root {
+  --bg: #FFF8E2;
+  --card: #FFFDF5;
+  --fg: #1E2A1A;
+  --muted: #56634F;
+  --line: #1E2A1A;
+  --soft: #EDE6CC;
+  --mark: #FFC61A;
+  --bezel: #12100E;
+  --round: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #1B1814; --card: #28241F; --fg: #FFF8E2; --muted: #B7AC9E; --line: #EDE3CC; --soft: #3A342D; --mark: #FFCB2E; --bezel: #000; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #1B1814; --card: #28241F; --fg: #FFF8E2; --muted: #B7AC9E; --line: #EDE3CC; --soft: #3A342D; --mark: #FFCB2E; --bezel: #000; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--round); font-size: 16px; line-height: 1.5; margin: 0; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 96px; display: grid; gap: 72px; }
+h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.1; }
+h1 { font-size: clamp(36px, 7vw, 60px); font-weight: 900; letter-spacing: -0.02em; }
+h2 { font-size: 30px; font-weight: 900; letter-spacing: -0.01em; }
+h3 { font-size: 20px; font-weight: 900; }
+p { margin: 0; max-width: 68ch; }
+code { font-family: var(--mono); font-size: 0.9em; }
+.lede { font-size: 18px; }
+.muted { color: var(--muted); }
+.stack { display: grid; gap: 14px; }
+.sec { display: grid; gap: 32px; }
+.states { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 48px 32px; }
+.state { display: grid; gap: 16px; align-content: start; justify-items: center; min-width: 0; }
+.note { display: grid; gap: 8px; width: 100%; max-width: 434px; }
+.note ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 15px; }
+.note ul li::marker { color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 13px; font-weight: 800; padding: 1px 9px; border-radius: 999px; border: 2px solid var(--line); background: var(--card); }
+.chip.mode { background: var(--soft); border-color: transparent; }
+.legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px 28px; font-size: 15px; }
+.legend div { display: grid; grid-template-columns: 44px 1fr; gap: 8px; }
+.legend b { font-weight: 900; }
+.panel { background: var(--card); border: 2.5px solid var(--line); border-radius: 22px; padding: 24px; display: grid; gap: 14px; min-width: 0; align-content: start; }
+.panel ol, .panel ul { margin: 0; padding-left: 20px; display: grid; gap: 12px; }
+.switch { display: inline-flex; gap: 4px; padding: 4px; border: 2px solid var(--line); border-radius: 999px; background: var(--card); flex-wrap: wrap; justify-self: start; }
+.switch button { font: 800 14px var(--round); color: var(--muted); background: none; border: 2px solid transparent; border-radius: 999px; padding: 6px 14px; min-height: 36px; cursor: pointer; }
+.switch button[aria-pressed="true"] { background: var(--mark); color: #1E2A1A; border-color: var(--line); }
+.switch button:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+
+/* device */
+.dev { padding: 10px; border-radius: 60px; background: var(--bezel); flex: none; }
+@media (max-width: 480px) { .dev { zoom: 0.8; } }
+@media (max-width: 380px) { .dev { zoom: 0.72; } }
+.lt { --q-bg: #FFF8E2; --q-surf: #FFFDF5; --q-text: #1E2A1A; --q-sec: #56634F; --q-acc: #FFC61A; --q-onacc: #1E2A1A; --q-out: #1E2A1A; --q-div: #EDE6CC; --q-danger: #C2362B; --q-hl: #377D33; --k-bg: #D3D5DB; --k-key: #FFFFFF; --k-mod: #ACB0BA; --k-txt: #000; --ap-bg: #000; --ap-fg: #fff; --sys: rgba(249,247,240,.97); }
+.dk { --q-bg: #1B1814; --q-surf: #28241F; --q-text: #FFF8E2; --q-sec: #B7AC9E; --q-acc: #FFCB2E; --q-onacc: #1B1814; --q-out: #EDE3CC; --q-div: #3A342D; --q-danger: #FF7A6E; --q-hl: #8BD06E; --k-bg: #2C2C2E; --k-key: #6B6B6E; --k-mod: #46464A; --k-txt: #fff; --ap-bg: #fff; --ap-fg: #000; --sys: rgba(52,47,41,.97); }
+.ph { position: relative; width: 414px; height: 896px; border-radius: 50px; overflow: hidden; background: var(--q-bg); color: var(--q-text); font-family: var(--round); isolation: isolate; }
+.ph svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.sb { position: absolute; top: 0; left: 0; right: 0; height: 48px; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 30px 8px 34px; font-size: 15px; font-weight: 800; z-index: 5; }
+.bat { width: 24px; height: 11px; border: 1.5px solid currentColor; border-radius: 3px; position: relative; display: inline-block; margin-left: 6px; vertical-align: -1px; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: currentColor; border-radius: 1px; }
+.home { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--q-text); z-index: 20; }
+
+.scr { position: absolute; top: 52px; left: 0; right: 0; bottom: 34px; padding: 4px 20px 0; display: grid; align-content: start; gap: 20px; overflow: hidden; }
+.scr.tabbed { bottom: 87px; }
+.top { display: flex; align-items: center; justify-content: space-between; min-height: 48px; gap: 12px; }
+.title { font-size: 34px; font-weight: 900; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+.ttl { display: grid; gap: 2px; }
+.sub { font-size: 17px; color: var(--q-sec); font-weight: 600; line-height: 1.35; }
+.center { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; }
+
+.card { background: var(--q-surf); border: 2.5px solid var(--q-out); border-radius: 22px; padding: 16px; display: grid; gap: 14px; }
+.qrtile { justify-self: center; padding: 10px; background: #FFFDF5; border: 2.5px solid var(--q-out); border-radius: 20px; width: 188px; height: 188px; display: grid; place-items: center; position: relative; }
+.qrtile svg { width: 164px; height: 164px; display: block; }
+.qrtile.faded svg { opacity: .14; }
+.qrtile .over { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; color: #1E2A1A; font-size: 15px; font-weight: 800; text-align: center; padding: 0 16px; }
+.spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid currentColor; border-right-color: transparent; opacity: .6; }
+.code { font: 800 38px/1 var(--mono); letter-spacing: 0.04em; text-align: center; font-variant-numeric: tabular-nums; }
+.code.ghost { color: var(--q-sec); opacity: .5; }
+.code.stale { color: var(--q-sec); text-decoration: line-through; text-decoration-thickness: 3px; }
+.exp { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.exp span { font-size: 15px; font-weight: 600; color: var(--q-sec); font-variant-numeric: tabular-nums; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--q-sec); font-size: 15px; font-weight: 700; }
+.or::before, .or::after { content: ""; flex: 1; height: 1.5px; background: var(--q-div); }
+.lbl { font-size: 17px; font-weight: 800; margin-bottom: -10px; }
+.erow { display: flex; gap: 10px; align-items: center; }
+.field { height: 52px; border: 2.5px solid var(--q-out); border-radius: 999px; background: var(--q-surf); padding: 0 20px; font-size: 17px; font-weight: 700; display: flex; align-items: center; min-width: 0; flex: 1; }
+.field.mono { font: 800 22px var(--mono); letter-spacing: .06em; }
+.field .ph-t { color: var(--q-sec); opacity: .7; }
+.field.bad { border-color: var(--q-danger); }
+.field.dis { opacity: .4; }
+.caret { width: 2px; height: 24px; background: #2F7BF6; margin: 0 1px; flex: none; }
+.paste { height: 44px; padding: 0 16px; border-radius: 999px; background: #2F7BF6; color: #fff; display: inline-flex; gap: 6px; align-items: center; font: 600 16px system-ui, -apple-system, sans-serif; flex: none; }
+.paste svg.i { width: 17px; height: 17px; stroke-width: 2; }
+.err { display: flex; gap: 6px; align-items: flex-start; color: var(--q-danger); font-size: 15px; font-weight: 700; margin-top: -8px; padding-left: 8px; }
+.err svg.i { width: 17px; height: 17px; margin-top: 2px; }
+.hint { font-size: 15px; font-weight: 600; color: var(--q-sec); margin-top: -8px; padding-left: 8px; }
+
+.prim { height: 56px; padding: 0 28px; border-radius: 999px; background: var(--q-acc); color: var(--q-onacc); border: 2.5px solid var(--q-out); box-shadow: 3px 3px 0 var(--q-out); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 800; margin-right: 3px; }
+.prim.dis { opacity: .4; box-shadow: none; }
+.prim.flat { box-shadow: none; margin-right: 0; }
+.prim .spin { width: 22px; height: 22px; border-width: 2.5px; border-color: var(--q-onacc); border-right-color: transparent; }
+.sec2 { height: 52px; padding: 0 18px; border-radius: 999px; background: var(--q-surf); color: var(--q-text); border: 2.5px solid var(--q-out); display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 17px; font-weight: 800; flex: 1; }
+.sec2.danger { color: var(--q-danger); }
+.sec2.dis { opacity: .4; }
+.smb { height: 40px; padding: 0 14px; border-radius: 999px; background: var(--q-surf); border: 2px solid var(--q-out); display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 800; color: var(--q-text); flex: none; }
+.smb.dis { opacity: .4; }
+.smb svg.i { width: 16px; height: 16px; }
+.tbtn { height: 44px; padding: 0 8px; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 800; color: var(--q-text); }
+.ibtn { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--q-out); background: var(--q-bg); color: var(--q-text); display: grid; place-items: center; flex: none; }
+.ibtn svg.i { width: 20px; height: 20px; stroke-width: 2.6; }
+
+.ava { border-radius: 50%; border: 2.5px solid var(--q-out); color: #1E2A1A; display: grid; place-items: center; font-weight: 900; flex: none; }
+.pink { background: #FFC6D9; }
+.blue { background: #BFDDFF; }
+
+.banner { display: flex; gap: 12px; align-items: flex-start; background: var(--q-surf); border: 2.5px solid var(--q-out); border-radius: 22px; padding: 14px 10px 14px 14px; }
+.banner .tx { display: grid; gap: 2px; flex: 1; min-width: 0; padding-top: 2px; }
+.banner b { font-size: 17px; font-weight: 800; }
+.banner span { font-size: 15px; font-weight: 600; color: var(--q-sec); line-height: 1.35; }
+.banner .ibtn { margin-top: -2px; }
+
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.42); z-index: 6; }
+.dk .scrim { background: rgba(0,0,0,.6); }
+.dlg { position: absolute; left: 20px; right: 20px; top: 50%; transform: translateY(-50%); background: var(--q-surf); border: 2.5px solid var(--q-out); border-radius: 28px; padding: 16px; z-index: 7; display: grid; gap: 14px; }
+.dlg .t { font-size: 20px; font-weight: 900; line-height: 1.2; padding-top: 4px; }
+.dlg .body { font-size: 17px; line-height: 1.4; }
+.foot { display: flex; gap: 12px; }
+
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--q-surf); border-radius: 28px 28px 0 0; z-index: 7; padding: 22px 20px 0; display: grid; gap: 16px; align-content: start; }
+.sheet .grab { position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--q-sec); opacity: .45; }
+.sheet .home { background: var(--q-text); }
+.apple { height: 56px; border-radius: 999px; background: var(--ap-bg); color: var(--ap-fg); display: flex; align-items: center; justify-content: center; gap: 6px; font: 600 19px system-ui, -apple-system, sans-serif; }
+.apple svg { width: 17px; height: 20px; fill: currentColor; }
+.debug { border: 2.5px dashed var(--q-danger); border-radius: 22px; padding: 14px; display: grid; gap: 12px; }
+.debug .dh { display: flex; justify-content: space-between; align-items: center; }
+.debug .dh b { font-size: 15px; font-weight: 900; color: var(--q-danger); display: flex; gap: 6px; align-items: center; }
+.debug .dh span { font: 700 13px var(--mono); color: var(--q-sec); }
+.seeds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.seed { height: 52px; border-radius: 999px; border: 2px solid var(--q-out); background: var(--q-bg); display: flex; align-items: center; gap: 10px; padding: 0 14px 0 6px; }
+.seed i { font: normal 800 15px var(--mono); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--q-surf); border: 2px solid var(--q-out); flex: none; }
+.seed span { display: grid; line-height: 1.15; }
+.seed b { font-size: 15px; font-weight: 800; }
+.seed small { font-size: 13px; font-weight: 600; color: var(--q-sec); }
+
+.kb { position: absolute; left: 0; right: 0; bottom: 0; height: 291px; background: var(--k-bg); z-index: 8; padding: 8px 3px 0; display: grid; align-content: start; gap: 11px; }
+.kb .pred { height: 36px; display: flex; justify-content: space-around; align-items: center; font-size: 16px; color: var(--k-txt); font-family: system-ui, sans-serif; margin-bottom: -4px; }
+.kb .r { display: flex; justify-content: center; gap: 6px; }
+.kb .k { width: 35px; height: 43px; border-radius: 5px; background: var(--k-key); color: var(--k-txt); display: grid; place-items: center; font: 400 22px system-ui, sans-serif; box-shadow: 0 1px 0 rgba(0,0,0,.3); }
+.kb .k.m { background: var(--k-mod); width: 44px; font-size: 15px; }
+.kb .k.sp { width: 188px; font-size: 15px; }
+.kb .k.ret { width: 88px; font-size: 15px; background: var(--k-mod); }
+
+.tabs { position: absolute; left: 0; right: 0; bottom: 0; background: var(--q-surf); border-top: 2.5px solid var(--q-out); padding: 8px 4px 0; height: 87px; display: grid; grid-template-columns: repeat(4, 1fr); z-index: 2; }
+.tab { display: grid; justify-items: center; align-content: start; gap: 3px; font-size: 12px; font-weight: 800; color: var(--q-sec); }
+.tab .pill { width: 60px; height: 34px; border-radius: 999px; display: grid; place-items: center; border: 2px solid transparent; }
+.tab.on { color: var(--q-text); }
+.tab.on .pill { background: var(--q-acc); border-color: var(--q-out); color: var(--q-onacc); }
+.tab svg.i { width: 21px; height: 21px; }
+
+.pcard { display: grid; gap: 14px; }
+.prow { display: flex; gap: 12px; align-items: center; }
+.prow .nm { font-size: 22px; font-weight: 900; }
+.prow .mt { font-size: 15px; font-weight: 600; color: var(--q-sec); }
+.callpair { display: flex; gap: 12px; }
+.callpair span { flex: 1; height: 56px; border-radius: 999px; background: var(--q-acc); color: var(--q-onacc); border: 2.5px solid var(--q-out); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 800; }
+.callpair svg.i { fill: currentColor; stroke: none; }
+.empty { font-size: 17px; color: var(--q-sec); font-weight: 600; }
+.h3 { font-size: 20px; font-weight: 900; }
+.toast { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); height: 40px; padding: 0 16px 0 6px; border-radius: 999px; background: var(--q-surf); border: 2px solid var(--q-out); display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; white-space: nowrap; z-index: 6; }
+
+.group { background: var(--q-surf); border: 2.5px solid var(--q-out); border-radius: 22px; padding: 0 16px; }
+.row { min-height: 62px; display: flex; align-items: center; gap: 12px; }
+.row + .row { border-top: 1.5px solid var(--q-div); }
+.row .tile { width: 38px; height: 38px; border-radius: 12px; border: 2px solid var(--q-out); background: var(--q-bg); display: grid; place-items: center; flex: none; }
+.row .tile svg.i { width: 19px; height: 19px; }
+.row .tx { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.row .tx b { font-size: 17px; font-weight: 800; }
+.row .tx span { font-size: 15px; font-weight: 600; color: var(--q-sec); }
+.row.danger .tile, .row.danger .tx b { color: var(--q-danger); }
+.row.dis { opacity: .4; }
+.seg { display: flex; padding: 3px; border-radius: 999px; border: 2px solid var(--q-out); background: var(--q-bg); }
+.seg span { flex: 1; height: 36px; border-radius: 999px; display: grid; place-items: center; font-size: 15px; font-weight: 800; color: var(--q-sec); }
+.seg span.on { background: var(--q-acc); color: var(--q-onacc); border: 2px solid var(--q-out); }
+.gh { font-size: 15px; font-weight: 800; color: var(--q-sec); margin-bottom: -12px; padding-left: 4px; }
+.menu { position: absolute; z-index: 7; width: 236px; border-radius: 14px; background: var(--sys); box-shadow: 0 12px 40px rgba(0,0,0,.25); overflow: hidden; }
+.menu div { height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font: 400 17px system-ui, -apple-system, sans-serif; color: var(--q-text); }
+.menu div + div { border-top: 0.5px solid rgba(128,128,128,.4); }
+.menu div.d { color: var(--q-danger); }
+.menu svg.i { width: 19px; height: 19px; stroke-width: 2; }
+.offline { display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: var(--q-sec); }
+.offline svg.i { width: 17px; height: 17px; }
+.me { width: 44px; height: 44px; display: grid; place-items: center; flex: none; }
+.me .ava { width: 36px; height: 36px; font-size: 16px; border-width: 2px; }
+.dots { display: flex; gap: 6px; }
+.dot { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
+.dot i { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--q-out); display: block; }
+.dot.on { box-shadow: inset 0 0 0 2.5px var(--q-out), inset 0 0 0 5px var(--q-bg); }
+.dot.on i { width: 28px; height: 28px; }
+.yay { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; text-align: center; padding: 0 32px; }
+.yay .pair { display: flex; }
+.yay .pair .ava { width: 112px; height: 112px; font-size: 50px; }
+.yay .pair .ava + .ava { margin-left: -24px; }
+.yay .tap { position: absolute; bottom: 52px; left: 0; right: 0; font-size: 15px; font-weight: 600; color: var(--q-sec); }
+.lt { --f-bg: #F2F2F7; --f-cell: #FFFFFF; --f-sep: #C6C6C8; --f-sec: #6D6D72; --f-red: #FF3B30; --f-seg: #E3E3E8; --f-segon: #FFFFFF; }
+.dk { --f-bg: #000000; --f-cell: #1C1C1E; --f-sep: #38383A; --f-sec: #8D8D93; --f-red: #FF453A; --f-seg: #2C2C2E; --f-segon: #636366; }
+.fsheet { position: absolute; left: 0; right: 0; top: 58px; bottom: 0; background: var(--f-bg); border-radius: 12px 12px 0 0; z-index: 4; padding: 0 16px; font-family: var(--round); }
+.fnav { height: 56px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.fnav b { font-size: 17px; font-weight: 700; }
+.fnav span { justify-self: end; font-size: 17px; font-weight: 700; color: #2F7BF6; }
+.fh { font-size: 13px; color: var(--f-sec); padding: 18px 16px 7px; }
+.fsec { background: var(--f-cell); border-radius: 10px; }
+.frow { min-height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 17px; position: relative; }
+.frow + .frow::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 0.5px; background: var(--f-sep); }
+.frow.red { color: var(--f-red); }
+.frow.off { opacity: .35; }
+.frow small { color: var(--f-sec); font-size: 17px; }
+.ff { font-size: 13px; color: var(--f-sec); padding: 7px 16px 0; line-height: 1.35; }
+.fseg { display: flex; background: var(--f-seg); border-radius: 9px; padding: 2px; margin: 8px 12px; }
+.fseg span { flex: 1; height: 28px; border-radius: 7px; display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+.fseg span.on { background: var(--f-segon); box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+.fsheet .scrim, .fsheet .dlg { position: absolute; }
+.card.fc { height: 462px; align-content: start; }
+.card.back { grid-template-rows: auto 1fr; }
+.chd { display: flex; align-items: center; justify-content: space-between; height: 44px; margin: -4px -4px 0 4px; }
+.chd b { font-size: 17px; font-weight: 800; }
+.vf { position: relative; border-radius: 16px; overflow: hidden; background: #1B1814; border: 2px solid var(--q-out); }
+.vf .scene { position: absolute; inset: 0; background: radial-gradient(120% 80% at 50% 30%, #6E6253, #2A241E 70%); }
+.vf .held { position: absolute; left: 50%; top: 50%; width: 150px; height: 230px; margin: -128px 0 0 -75px; border-radius: 24px; background: #12100E; transform: rotate(-6deg); padding: 34px 10px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.vf .held div { background: #FFFDF5; border-radius: 10px; padding: 6px; }
+.vf .held svg { width: 100%; height: auto; display: block; }
+.vf .frame { position: absolute; left: 50%; top: 50%; width: 196px; height: 196px; margin: -118px 0 0 -98px; }
+.vf .frame i { position: absolute; width: 34px; height: 34px; border: 0 solid #FFF8E2; }
+.vf .frame i:nth-child(1) { top: 0; left: 0; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 14px; }
+.vf .frame i:nth-child(2) { top: 0; right: 0; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 14px; }
+.vf .frame i:nth-child(3) { bottom: 0; left: 0; border-bottom-width: 4px; border-left-width: 4px; border-bottom-left-radius: 14px; }
+.vf .frame i:nth-child(4) { bottom: 0; right: 0; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 14px; }
+.vf .cap { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); height: 36px; padding: 0 16px; border-radius: 999px; background: rgba(52,47,41,.7); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: #FFF8E2; font-size: 15px; font-weight: 800; display: flex; align-items: center; white-space: nowrap; }
+.blocked { display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding: 16px; color: var(--q-sec); }
+.blocked svg.i { width: 44px; height: 44px; stroke-width: 1.8; }
+.blocked b { font-size: 17px; font-weight: 800; color: var(--q-text); }
+.blocked p { font-size: 15px; font-weight: 600; max-width: 260px; }
+.blocked .sec2 { flex: none; height: 44px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header class="stack">
+    <p class="muted" style="font-weight:800">buttercup · mockup v3 · draft · 17 Nov 2026 · ticket 6 of onboarding-pairing</p>
+    <h1>Onboarding and pairing</h1>
+    <p class="lede">From opening the app for the first time to sharing it with one person: splash, Welcome, Sign in with Apple, your name, the Pair screen both of you see, the "Pair with Sam?" check, and the two ways out (leaving the pair and deleting your account).</p>
+    <p class="muted">Every phone is an iPhone 11 at 414 × 896 pt, seen as Adam. Sam is the other person, with the pink tint. Each phone is labelled light or dark; the switch shows them all in one mode.</p>
+    <div class="switch" role="group" aria-label="Phone appearance">
+      <button type="button" data-m="as" aria-pressed="true">As labelled</button>
+      <button type="button" data-m="lt" aria-pressed="false">All light</button>
+      <button type="button" data-m="dk" aria-pressed="false">All dark</button>
+    </div>
+  </header>
+
+  <section class="sec">
+    <div class="stack"><h2>Who and when</h2>
+      <p>Two people, usually side by side on the sofa, one of them has just said "get this app". They're setting it up once, together, and want to get to the first call or note fast. Sometimes they're apart, and the code goes over Messages. Then, rarely and probably in a bad moment, one of them leaves. The pairing screens need to be quick and obvious; the leaving screens need to be calm and say exactly what happens.</p>
+      <p class="muted">Respects D1–D17 of <code>architecture/onboarding-pairing.md</code>. M1–M16 are my calls to fill the gaps. A1–A10 are Adam's answers to the v1 questions, and win where they differ.</p>
+    </div>
+    <div class="legend">
+      <div><b>M1</b><span>The logo is the flower doodle at 96 pt on Background. The splash and the launch screen (<code>UILaunchScreen</code>: Background colour + the flower image) are identical, so nothing jumps. No wordmark on the splash, because the launch screen can't render Dynamic Type text.</span></div>
+      <div><b>M2</b><span>On Welcome the flower is the logo, so it's that screen's one doodle. The squiggle (made for onboarding) sits under the title on Name and Pair.</span></div>
+      <div><b>M3</b><span>"Get started" opens a short sheet holding Apple's own Sign in with Apple button, not a custom one. Apple's rules require the system button style; the sheet keeps D9's "Get started" and gives a place for the Debug buttons.</span></div>
+      <div><b>M4</b><span>The Debug test users sit in a dashed Danger box labelled "Debug build only", below the Apple button, so a screenshot can never be mistaken for Release.</span></div>
+      <div><b>M5</b><span>The Pair screen is one scroll: your code card on top, then "or", then "Enter their code". Same screen for both people (D3).</span></div>
+      <div><b>M6</b><span>The QR tile is always dark ink on light paper, in both modes. Camera scanners read that most reliably, and the tile reads as a printed card.</span></div>
+      <div><b>M7</b><span>The code is 38 pt monospaced heavy, with the dash, so it's easy to read aloud. VoiceOver spells it: "K, 7, M, Q, 2, P".</span></div>
+      <div><b>M8</b><span>"Share link" is the Pair screen's one sticker button: the one thing that starts a pairing when you're apart. The sticker drops when the confirm sheet is up, so "Pair" is the only sticker on screen.</span></div>
+      <div><b>M9</b><span>Expiry shows whole minutes ("Expires in 52 min"). Because the poll replaces the code when it has under 5 minutes left (architecture), people never see it tick down to zero while the screen is open.</span></div>
+      <div><b>M10</b><span>Errors sit under the field in Danger with an icon, and the field outline turns Danger. Each error says what to do next. The field never clears itself, so a typo is easy to fix.</span></div>
+      <div><b>M11</b><span>The "ended your pair" banner sits above the code card, with the person's avatar and the 7-day promise. It's dismissed with ✕ or goes once you pair.</span></div>
+      <div><b>M12</b><span>The confirm sheet is a decision, not an editor, so it breaks the sheet-header pattern: large avatar, title, one line, a full-width "Pair" with the sticker, and "Cancel" under it.</span></div>
+      <div><b>M13</b><span>The "You're paired!" screen is still: both avatars overlap at the centre, a fade in and a fade out, no haptic. No confetti, nothing bounces, so Reduce Motion needs no special case.</span></div>
+      <div><b>M14</b><span>Every confirm in this flow is a Dialog card: Cancel on the left, the destructive action on the right in Danger with an icon, no sticker, scrim tap = Cancel.</span></div>
+      <div><b>M15</b><span>In Settings, "Delete account" is its own section at the bottom, so it's never hit by mistake.</span></div>
+      <div><b>M16</b><span>The avatar button opens Settings as a sheet with "Done", the way profile buttons work in Apple's own apps. The tab you were on stays underneath.</span></div>
+    </div>
+    <div class="stack"><h3>Adam's answers (A1–A10)</h3></div>
+    <div class="legend">
+      <div><b>A1</b><span>The flower doodle at 96 pt is the logo on the splash and Welcome.</span></div>
+      <div><b>A2</b><span>"Get started" opens a sheet with the system Apple button. The Debug test users go in the same sheet.</span></div>
+      <div><b>A3</b><span>Settings opens from your avatar (in your tint), top right of the nav bar on all four tabs. The Settings tab goes; the tab bar is back to four tabs, as in design.md.</span></div>
+      <div><b>A4</b><span>The same avatar on the Pair screen opens a short Settings with Sign out and Delete account. No "…" menu.</span></div>
+      <div><b>A5</b><span>You can only delete your account while unpaired: leave first, then delete. So there's no "{name} deleted their account" banner.</span></div>
+      <div><b>A6</b><span>While paired, "Delete account" is disabled, with the hint "Leave your pair first to delete your account".</span></div>
+      <div><b>A7</b><span>Deleting within 7 days of leaving purges that ended pair right away (backend only, no UI change).</span></div>
+      <div><b>A8</b><span>Settings stays a system <code>Form</code>. Only the rows are added: Leave pair, Delete account.</span></div>
+      <div><b>A9</b><span>Pairing shows a full-screen "You're paired!" with both avatars, each in their own tint, on both phones. It moves into the tabs by itself after 3 s; a tap skips it.</span></div>
+      <div><b>A10</b><span>You pick your avatar tint on the name screen from the five NotePaper tints. If both people picked the same one, the newer account switches when you pair, with no UI.</span></div>
+    </div>
+    <div class="stack"><h3>In-app scanner (S1–S6, Adam's decisions)</h3><p class="muted">There's no domain, so QR codes are read inside the app instead of by the iPhone Camera.</p></div>
+    <div class="legend">
+      <div><b>S1</b><span>The code card flips in place (a 3D flip) to a live camera viewfinder in the same space. No separate scanner sheet.</span></div>
+      <div><b>S2</b><span>A 44 pt icon button in the card's top right: a camera on the "Your code" side, a QR on the camera side to flip back.</span></div>
+      <div><b>S3</b><span>In the Simulator the flip still works; the camera side reads "Camera not available — enter the code below".</span></div>
+      <div><b>S4</b><span>The iOS camera prompt appears on the first flip. Denied: the existing CameraBlockedView with Open Settings, inside the card's back. Restricted: "No camera available".</span></div>
+      <div><b>S5</b><span>No haptic on a scan.</span></div>
+      <div><b>S6</b><span>A valid scan stops the camera, flips the card back, fills "Enter their code", then raises "Pair with {name}?". A QR that isn't buttercup's shows a quiet "That's not a buttercup code" and keeps scanning. Server errors show under the field as before.</span></div>
+      <div><b>M17</b><span>The flip is 0.4 s ease-in-out around the vertical axis, no spring. With Reduce Motion it's a 0.2 s cross-fade. This is the one place the "nothing moves" rule bends, by Adam's choice (S1).</span></div>
+      <div><b>M18</b><span>Both faces are the same fixed height, so the field below never moves. The viewfinder is always dark (it's video), with cream corner marks and a frosted caption, like the call chrome.</span></div>
+      <div><b>M19</b><span>The camera runs only while the back face shows. It stops on flip back, on leaving the screen and when the app goes to the background.</span></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="stack"><h2>Launch and sign in</h2><p class="muted">Most launches skip all of this: a signed-in, paired person goes straight to the cached tabs (D9). These screens are for the first launch and for after signing out.</p></div>
+    <div class="states">
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="splash"></div></div>
+        <div class="note">
+          <h3>1 · Splash <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">D9</span><span class="chip">M1</span></div>
+          <ul>
+            <li>Shown only when you're signed in but nothing is cached yet. Pixel-identical to the launch screen, so the handover is invisible.</li>
+            <li>No spinner for the first 1 s. After that, a small spinner fades in 32 pt under the flower, so a slow network doesn't look frozen.</li>
+            <li>If the refresh fails, the existing "Couldn't connect" screen takes over.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="dk" data-s="welcome"></div></div>
+        <div class="note">
+          <h3>2 · Welcome <span class="chip mode" data-ml>Dark</span></h3>
+          <div class="chips"><span class="chip">D9</span><span class="chip">M2</span></div>
+          <ul>
+            <li>The flower, "buttercup" in lowercase (heavy, 44 pt), and one line: "Calls, notes and sounds, just for the two of you."</li>
+            <li>"Get started" is a full-width primary with the sticker, in thumb reach at the bottom. A footnote under it says how it works: "You'll sign in with Apple, then pair with your person."</li>
+            <li>Content sits in the upper-middle; the button is pinned to the bottom safe area.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="signin"></div></div>
+        <div class="note">
+          <h3>3 · Sign in sheet, Release <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">D10</span><span class="chip">M3</span></div>
+          <ul>
+            <li>A system sheet at a fixed height over Welcome: "Sign in to buttercup", the system <code>SignInWithAppleButton</code> (<code>.black</code> in light, <code>.white</code> in dark, 56 pt, pill corner) and a privacy line.</li>
+            <li>Swipe down or "Cancel" closes it. Apple's own sheet opens on top when the button is tapped.</li>
+            <li>If Apple returns an error (not a cancel), the line under the button becomes "Couldn't sign in with Apple. Try again" in Danger.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="dk" data-s="debug"></div></div>
+        <div class="note">
+          <h3>4 · Sign in sheet, Debug <span class="chip mode" data-ml>Dark</span></h3>
+          <div class="chips"><span class="chip">D11</span><span class="chip">M4</span></div>
+          <ul>
+            <li>The same sheet, taller, with a dashed Danger box "Debug build only" and the local stack host. Built only under <code>#if DEBUG</code>.</li>
+            <li>Six buttons in the pair order 1A 1B / 2A 2B / 3A 3B, each with the user's state ("Paired with 1B", "Unpaired") so you pick the right one without checking claude.md.</li>
+            <li>The Apple button stays above it so the Release path can still be tried in Debug.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="name"></div></div>
+        <div class="note">
+          <h3>5 · Your name and colour <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">D10</span><span class="chip">M2</span><span class="chip">A10</span></div>
+          <ul>
+            <li>Title "Your name" with the squiggle, then "This is what they'll see on calls and notes."</li>
+            <li>A 56 pt avatar preview sits left of the field and updates as you type and pick, so you see what Sam will see.</li>
+            <li>Prefilled "Adam" from Apple's given name, with the keyboard up. Hint: "From your Apple ID. Change it if you like." When Apple sends no name, the field is empty and the hint is hidden.</li>
+            <li>"Your colour": the five tints as Colour dots (44 pt hit, 30 pt visible, Outline ring on the selected one). Blue is preselected. VoiceOver reads "Blue, selected".</li>
+            <li>"Continue" is disabled while the trimmed name is empty; Return also continues. Max 30 characters.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="stack"><h2>Pair screen</h2><p class="muted">The same screen on both phones. Whoever enters a code (or scans, or taps the link) is the receiver; the other phone notices within 2 s and moves on by itself.</p></div>
+    <div class="states">
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="dk" data-s="pairLoading"></div></div>
+        <div class="note">
+          <h3>6 · Loading your code <span class="chip mode" data-ml>Dark</span></h3>
+          <div class="chips"><span class="chip">D5</span></div>
+          <ul>
+            <li>The card keeps its final size: a spinner in the QR tile, "···-···" in the code slot, Share and New code disabled. Nothing shifts when the code arrives.</li>
+            <li>"Enter their code" works straight away. The receiver doesn't need their own invite.</li>
+            <li>If fetching the code fails, the tile says "Couldn't get a code" with a "Try again" small button.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="pair"></div></div>
+        <div class="note">
+          <h3>7 · Your code <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">D3</span><span class="chip">D4</span><span class="chip">D5</span><span class="chip">M5–M9</span><span class="chip">A4</span></div>
+          <ul>
+            <li>Order follows how people actually pair: side by side, one taps the camera button and scans the other's QR; across the room, read the code; apart, Share link.</li>
+            <li>The card header reads "Your code" with the camera button (S2), labelled "Scan their code" for VoiceOver.</li>
+            <li>Share text: "Pair with me on buttercup: K7M-Q2P buttercup://invite/K7MQ2P" (code in the text, per the Messages risk).</li>
+            <li>Long-press the code to copy it. "New code" asks nothing first: the old code just stops working.</li>
+            <li>The field takes 6 characters, upper-cases them, inserts the dash and checks by itself on the 6th. <code>PasteButton</code> is the system control, so it never shows the paste prompt.</li>
+            <li>Your avatar top right (blue "A") opens the short Settings (state 18).</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="dk" data-s="pairWrong"></div></div>
+        <div class="note">
+          <h3>8 · Wrong code <span class="chip mode" data-ml>Dark</span></h3>
+          <div class="chips"><span class="chip">D4</span><span class="chip">M10</span></div>
+          <ul>
+            <li>Server errors map to one line each:</li>
+            <li><b>invite_not_found</b>: "No invite with that code. Check it and try again"</li>
+            <li><b>invite_expired</b>: "That code has expired. Ask them for a new one"</li>
+            <li><b>invite_used</b>: "That code's already been used. Ask them for a new one"</li>
+            <li><b>cannot_pair_self</b>: "That's your own code. Enter the one on their phone"</li>
+            <li>An <code>.error</code> haptic plays once. Editing the field clears the error.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="pairLimited"></div></div>
+        <div class="note">
+          <h3>9 · Too many tries <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">D4</span><span class="chip">M10</span></div>
+          <ul>
+            <li>"Too many tries. Wait a few minutes." (the architecture's wording; the ticket's comma version reads as a run-on).</li>
+            <li>The field and Paste stay enabled. The app doesn't know when the 10-minute window ends, and a disabled field with no timer would feel broken.</li>
+            <li>Your own code still works: the other person can enter yours.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="dk" data-s="pairExpired"></div></div>
+        <div class="note">
+          <h3>10 · Code expired (offline) <span class="chip mode" data-ml>Dark</span></h3>
+          <div class="chips"><span class="chip">D5</span><span class="chip">M9</span></div>
+          <ul>
+            <li>Online, an expired code is replaced on its own (on return to the app and by the poll), so this is the offline case only.</li>
+            <li>The QR fades to 14% under "This code expired", the code is struck through, Share is disabled. A line explains: "You're offline. A new code comes when you're back."</li>
+            <li>"New code" stays as the manual retry.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="ended"></div></div>
+        <div class="note">
+          <h3>11 · "Sam ended your pair" <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">D14</span><span class="chip">D15</span><span class="chip">M11</span></div>
+          <ul>
+            <li>What Adam sees after Sam leaves: the banner takes the top of the screen and pushes the code card down. The screen scrolls, so "Enter their code" is one swipe away.</li>
+            <li>Body: "Your notes, sounds and calls with Sam are hidden. Pair with Sam again within 7 days to get them back." The same promise as the leave dialog.</li>
+            <li>Name and pink tint come from the cache before the reset.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="stack"><h2>Scanning their QR</h2><p class="muted">Side by side on the sofa: one of them taps the camera on their own card, the card flips, and they hold their phone over the other's screen.</p></div>
+    <div class="states">
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="scanLive"></div></div>
+        <div class="note">
+          <h3>S-a · Camera side, live <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">S1</span><span class="chip">S2</span><span class="chip">M17</span><span class="chip">M18</span></div>
+          <ul>
+            <li>Header "Scan their code" with the QR button to flip back ("Show your code" for VoiceOver).</li>
+            <li>The viewfinder fills the rest of the card: a square frame of cream corner marks and a frosted caption "Point at their QR".</li>
+            <li>"Share link" is on the other face, so the screen has no sticker while scanning. "Enter their code" stays live below.</li>
+            <li>The first flip shows the iOS camera prompt over this face. Usage text: "buttercup uses the camera to scan the other person's pairing code."</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="dk" data-s="scanNotOurs"></div></div>
+        <div class="note">
+          <h3>S-b · Not a buttercup code <span class="chip mode" data-ml>Dark</span></h3>
+          <div class="chips"><span class="chip">S5</span><span class="chip">S6</span></div>
+          <ul>
+            <li>The caption swaps to "That's not a buttercup code" for 2 s, then goes back to "Point at their QR". Same frosted pill, no Danger colour: it isn't a mistake, just the wrong thing in view.</li>
+            <li>Scanning carries on. The same unknown QR doesn't re-trigger the hint until it has left the frame.</li>
+            <li>VoiceOver announces the hint once. No haptic.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="scanDenied"></div></div>
+        <div class="note">
+          <h3>S-c · Camera denied <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">S4</span></div>
+          <ul>
+            <li>The existing CameraBlockedView fills the back face: <code>video.slash</code>, "Camera is off for buttercup", then "Turn it on in Settings to scan their code." and "Open Settings".</li>
+            <li>CameraBlockedView's body line is about photos for notes today, so it needs a message parameter (a small component change for the spec).</li>
+            <li>The QR button still flips back to your code.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="dk" data-s="scanSim"></div></div>
+        <div class="note">
+          <h3>S-d · Simulator, no camera <span class="chip mode" data-ml>Dark</span></h3>
+          <div class="chips"><span class="chip">S3</span><span class="chip">S4</span></div>
+          <ul>
+            <li>The flip works; the back face reads "Camera not available — enter the code below", centred, with no button.</li>
+            <li>Restricted devices (Screen Time, MDM) use CameraBlockedView's "No camera available" instead.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="scanDone"></div></div>
+        <div class="note">
+          <h3>S-e · Just scanned <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">S6</span><span class="chip">D7</span></div>
+          <ul>
+            <li>The camera stops, the card flips back to "Your code", the field fills with "R8T-2KX", and the "Pair with Sam?" sheet rises (shown mid-rise; it settles as state 12).</li>
+            <li>The filled field shows what was read, so after Cancel on the sheet the code is still there to check or edit.</li>
+            <li>If the preview fails (expired, used, rate limited), the sheet doesn't open and the error shows under the field, as in states 8 and 9.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="stack"><h2>Confirming and pairing</h2></div>
+    <div class="states">
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="confirm"></div></div>
+        <div class="note">
+          <h3>12 · "Pair with Sam?" <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">D7</span><span class="chip">M8</span><span class="chip">M12</span></div>
+          <ul>
+            <li>Opened by the 6th character, a scan or a tapped link. Sam's 72 pt avatar in Sam's own tint and "Pair with Sam?": this is the moment to catch a code that came from the wrong person.</li>
+            <li>Body: "You'll share calls, notes and sounds with Sam." Then the code in secondary, so Adam can compare it with Sam's screen.</li>
+            <li>"Pair" shows a spinner while <code>accept_invite</code> runs; the sheet can't be swiped away then. Errors close the sheet and show under the field (state 8).</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="dk" data-s="success"></div></div>
+        <div class="note">
+          <h3>13 · "You're paired!" <span class="chip mode" data-ml>Dark</span></h3>
+          <div class="chips"><span class="chip">D8</span><span class="chip">A9</span><span class="chip">M13</span></div>
+          <ul>
+            <li>Both phones show it: Adam's after tapping Pair, Sam's when the 2 s poll sees the pair. Each shows its owner on the left and the other person overlapping on the right, in their own tints.</li>
+            <li>"You're paired!" (title, heavy) and "Adam and Sam" under it. The flower is this screen's doodle.</li>
+            <li>After 3 s it cross-fades (0.3 s) into the Calling tab. A tap anywhere skips. VoiceOver reads "You're paired with Sam" and waits for a double-tap instead of the timer.</li>
+            <li>Re-paired within 7 days: the subtitle reads "Adam and Sam, back together. Your notes and calls are back."</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="tabhome"></div></div>
+        <div class="note">
+          <h3>14 · Calling tab with your avatar <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">A3</span><span class="chip">M16</span></div>
+          <ul>
+            <li>Where "You're paired!" lands. Four tabs again (Calling, Notes, Sounds, Hobbies).</li>
+            <li>Your avatar, 36 pt visible in your tint with a 2 pt Outline and a 44 pt hit area, sits top right in line with the large title, on all four tabs. Label: "Settings, Adam".</li>
+            <li>It opens Settings as a sheet. On Notes it sits next to the month toggle.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="already"></div></div>
+        <div class="note">
+          <h3>15 · Link opened while paired <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">M14</span></div>
+          <ul>
+            <li>A Dialog card over whatever tab is open: "You're paired with Sam" / "Leave the pair in Settings first."</li>
+            <li>"Not now" closes; "Open Settings" opens the Settings sheet. Neither leaves anything, so there's no destructive styling.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="stack"><h2>Settings › Leave and delete</h2></div>
+    <div class="states">
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="dk" data-s="settings"></div></div>
+        <div class="note">
+          <h3>16 · Settings while paired <span class="chip mode" data-ml>Dark</span></h3>
+          <div class="chips"><span class="chip">D13</span><span class="chip">A5</span><span class="chip">A6</span><span class="chip">A8</span><span class="chip">M15</span></div>
+          <ul>
+            <li>The existing system <code>Form</code> in a sheet with "Done". Only rows are added; the look is untouched.</li>
+            <li>Account: "Paired with Sam" (plain text), "Leave pair" (destructive button), then the existing "Sign out".</li>
+            <li>Last section: "Delete account", disabled, with the footer "Leave your pair first to delete your account".</li>
+            <li>Offline: "Leave pair" is disabled and the Account footer reads "Leaving needs a connection".</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="leave"></div></div>
+        <div class="note">
+          <h3>17 · Leave confirm <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">D13</span><span class="chip">D14</span><span class="chip">M14</span></div>
+          <ul>
+            <li>Copy is exactly the ticket's. The Dialog card covers the Settings sheet. "Leave pair" shows a spinner while <code>leave_pair</code> runs, then the sheet closes and the app lands on the Pair screen with no banner (Adam left, he knows).</li>
+            <li>During a call, the call ends first; the dialog doesn't need to mention it.</li>
+            <li>If the request fails: the dialog stays and a Danger line appears: "Couldn't leave. Check your connection and try again."</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="dk" data-s="unpairedSettings"></div></div>
+        <div class="note">
+          <h3>18 · Settings while unpaired <span class="chip mode" data-ml>Dark</span></h3>
+          <div class="chips"><span class="chip">A4</span><span class="chip">A8</span></div>
+          <ul>
+            <li>Opened from the avatar on the Pair screen. The same Form, cut down to Appearance, Sign out and Delete account (now enabled).</li>
+            <li>No pair, so no Leave row. Delete account's footer: "Deletes your account and everything you made. This can't be undone."</li>
+          </ul>
+        </div>
+      </div>
+      <div class="state">
+        <div class="dev"><div class="ph" data-mode="lt" data-s="delete"></div></div>
+        <div class="note">
+          <h3>19 · Delete account confirm <span class="chip mode" data-ml>Light</span></h3>
+          <div class="chips"><span class="chip">PRD 32 D4</span><span class="chip">A5</span><span class="chip">M14</span></div>
+          <ul>
+            <li>PRD 32 D4's copy without "Sam will be unpaired.", since deleting is only possible once unpaired.</li>
+            <li>Tapping "Delete account" opens Apple's sign-in sheet once more (needed to revoke the token); cancelling it changes nothing.</li>
+            <li>Afterwards the app lands on Welcome. Debug seed users skip the Apple step.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="stack"><h2>Changes from v2</h2></div>
+    <div class="panel">
+      <ul>
+        <li>The code card now has a header ("Your code" + camera button) and flips to an in-app scanner (S1–S6, M17–M19), with five new states, S-a to S-e.</li>
+        <li>No haptic on "You're paired!" (the v2 proposal is dropped) and none on a scan.</li>
+        <li>Proposed component change: CameraBlockedView takes its body text as a parameter.</li>
+        <li>Proposed design-system change: allow the card flip as the one motion exception (M17).</li>
+      </ul>
+    </div>
+    <div class="stack"><h2>Changes from v1</h2></div>
+    <div class="panel">
+      <ul>
+        <li>Settings tab removed; the tab bar has four tabs. Your avatar, top right, opens Settings as a sheet (new state 14).</li>
+        <li>The Pair screen's "…" menu is now the same avatar, opening a short Settings (new state 18).</li>
+        <li>Settings is drawn as the existing system Form with the new rows, not restyled.</li>
+        <li>Delete account is disabled while paired; the "Sam deleted their account" banner and the "Sam will be unpaired" sentence are gone.</li>
+        <li>The "Paired with Sam" pill is replaced by the full-screen "You're paired!" (state 13).</li>
+        <li>The name screen gains a colour picker and an avatar preview.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  var IC = {
+    phone: '<path d="M6.5 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16 16 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>',
+    note: '<rect x="4.5" y="3.5" width="15" height="17" rx="3"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/>',
+    speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/>',
+    star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>',
+    video: '<rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/>',
+    share: '<path d="M12 3.5v11M8 7.5l4-4 4 4M6 11H5v9.5h14V11h-1"/>',
+    refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4h-4"/>',
+    clip: '<rect x="6" y="4.5" width="12" height="16" rx="2.5"/><path d="M9.5 3.5h5v3h-5z"/>',
+    alert: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5M12 16.5h.01"/>',
+    more: '<path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3.4"/>',
+    heartx: '<path d="M12 19.5s-7.5-4.4-7.5-10a4.2 4.2 0 0 1 7.5-2.6 4.2 4.2 0 0 1 7.5 2.6c0 5.6-7.5 10-7.5 10z"/><path d="M4 4l16 16"/>',
+    out: '<path d="M14 4.5H6.5v15H14M10 12h10M16.5 8.5L20 12l-3.5 3.5"/>',
+    wifi: '<path d="M4 9.5a12 12 0 0 1 16 0M7 13a7.5 7.5 0 0 1 10 0M10 16.4a3 3 0 0 1 4 0M12 19.5h.01M4 4l16 16"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    cam: '<path d="M4 8.5h3l1.5-2.5h7L17 8.5h3v10.5H4z"/><circle cx="12" cy="13.5" r="3.5"/>',
+    qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 19.5h1M19.5 14h.5"/>',
+    vslash: '<rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3zM3 3l18 18"/>',
+    bug: '<rect x="7.5" y="8" width="9" height="11.5" rx="4.5"/><path d="M9.5 8V6.5a2.5 2.5 0 0 1 5 0V8M4 12.5h3.5M16.5 12.5H20M5 18l2.5-1.5M19 18l-2.5-1.5M5 7l2.5 1.5M19 7l-2.5 1.5"/>'
+  };
+  function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; }
+  var APPLE = '<svg viewBox="0 0 17 20" aria-hidden="true"><path d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1.1 7.4c-1.8 3.2-.5 7.9 1.3 10.5.9 1.3 1.9 2.7 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.6 1-1.5 1.4-2.9 1.4-3-.1 0-2.7-1-2.7-4.3zM11.6 3c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></svg>';
+
+  function flower(size) {
+    var p = '';
+    for (var r = 0; r < 360; r += 72) p += '<ellipse cx="20" cy="10" rx="6.5" ry="8.5" transform="rotate(' + r + ' 20 20)"/>';
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 40 40" aria-hidden="true"><g stroke="var(--q-out)" stroke-width="2.4" fill="var(--q-acc)" stroke-linejoin="round">' + p + '</g><circle cx="20" cy="20" r="5" fill="var(--q-hl)" stroke="var(--q-out)" stroke-width="2.4"/></svg>';
+  }
+  var SQUIG = '<svg width="110" height="14" viewBox="0 0 110 14" aria-hidden="true"><path d="M3 7c9-8 17 8 26 0s17 8 26 0 17 8 26 0 17 8 26 0" fill="none" stroke="var(--q-out)" stroke-width="7" stroke-linecap="round"/><path d="M3 7c9-8 17 8 26 0s17 8 26 0 17 8 26 0 17 8 26 0" fill="none" stroke="var(--q-acc)" stroke-width="3.4" stroke-linecap="round"/></svg>';
+
+  function qr() {
+    var n = 25, s = 20231116, cells = '';
+    function rnd() { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }
+    function finder(x, y) { return x >= 0 && x < 7 && y >= 0 && y < 7; }
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+      var f = finder(x, y) || finder(x - 18, y) || finder(x, y - 18);
+      var near = (x < 8 && y < 8) || (x > 16 && y < 8) || (x < 8 && y > 16);
+      var on;
+      if (f) { var fx = x > 17 ? x - 18 : x, fy = y > 17 ? y - 18 : y; on = fx === 0 || fx === 6 || fy === 0 || fy === 6 || (fx > 1 && fx < 5 && fy > 1 && fy < 5); }
+      else if (near) on = false;
+      else if (y === 6) on = x % 2 === 0;
+      else if (x === 6) on = y % 2 === 0;
+      else on = rnd() > 0.52;
+      if (on) cells += '<rect x="' + x + '" y="' + y + '" width="1.02" height="1.02"/>';
+    }
+    return '<svg viewBox="0 0 25 25" role="img" aria-label="QR code for your invite" shape-rendering="crispEdges"><g fill="#1E2A1A">' + cells + '</g></svg>';
+  }
+  var QR = qr();
+
+  var sb = '<div class="sb"><span>9:41</span><span>●●●● <span class="bat"></span></span></div>';
+  var home = '<span class="home"></span>';
+  var kb = '<div class="kb"><div class="pred"><span>Adam</span><span>Adams</span><span>Adam’s</span></div>' +
+    ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map(function (r, i) {
+      return '<div class="r">' + (i === 2 ? '<span class="k m">⇧</span>' : '') + r.split('').map(function (c) { return '<span class="k">' + c + '</span>'; }).join('') + (i === 2 ? '<span class="k m">⌫</span>' : '') + '</div>';
+    }).join('') + '<div class="r"><span class="k m">123</span><span class="k m">🙂</span><span class="k sp">space</span><span class="k ret">continue</span></div></div>';
+
+  function tabs(on) {
+    var t = [['phone', 'Calling'], ['note', 'Notes'], ['speaker', 'Sounds'], ['star', 'Hobbies']];
+    return '<div class="tabs">' + t.map(function (x) { return '<div class="tab' + (x[1] === on ? ' on' : '') + '"><span class="pill">' + ic(x[0]) + '</span>' + x[1] + '</div>'; }).join('') + '</div>';
+  }
+
+  var ME = '<span class="me" role="button" aria-label="Settings, Adam"><span class="ava blue">A</span></span>';
+  function pairTop() {
+    return '<div class="top" style="align-items:flex-start"><div class="ttl"><span class="title">Pair up</span>' + SQUIG + '</div>' + ME + '</div>' +
+      '<p class="sub" style="margin-top:-8px">Show them your code, or enter theirs.</p>';
+  }
+  function codeCard(o) {
+    o = o || {};
+    var tile = o.loading ? '<div class="qrtile"><div class="over"><span class="spin"></span></div></div>' :
+      o.expired ? '<div class="qrtile faded">' + QR + '<div class="over">' + ic('refresh') + 'This code expired</div></div>' :
+      '<div class="qrtile">' + QR + '</div>';
+    var code = o.loading ? '<div class="code ghost">···-···</div>' : '<div class="code' + (o.expired ? ' stale' : '') + '" aria-label="K, 7, M, Q, 2, P">K7M-Q2P</div>';
+    var exp = o.loading ? 'Getting your code…' : o.expired ? 'You’re offline. A new code comes when you’re back.' : 'Expires in 52 min';
+    return '<div class="card fc"><div class="chd"><b>Your code</b><span class="ibtn" role="button" aria-label="Scan their code">' + ic('cam') + '</span></div>' + tile + code +
+      '<div class="exp"><span>' + exp + '</span><span class="smb' + (o.loading ? ' dis' : '') + '">' + ic('refresh') + 'New code</span></div>' +
+      '<div class="prim' + (o.loading || o.expired ? ' dis' : '') + (o.flat ? ' flat' : '') + '">' + ic('share') + 'Share link</div>' +
+      '</div>';
+  }
+  function backCard(kind) {
+    var body;
+    if (kind === 'denied') body = '<div class="blocked">' + ic('vslash') + '<b>Camera is off for buttercup</b><p>Turn it on in Settings to scan their code.</p><span class="sec2">Open Settings</span></div>';
+    else if (kind === 'sim') body = '<div class="blocked"><b style="font-weight:700;color:var(--q-sec);font-size:17px;max-width:240px">Camera not available — enter the code below</b></div>';
+    else body = '<div class="vf"><div class="scene"></div><div class="held"><div>' + QR.replace('role="img"', 'aria-hidden="true"') + '</div></div><div class="frame"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="cap" role="status">' + (kind === 'notours' ? 'That’s not a buttercup code' : 'Point at their QR') + '</div></div>';
+    if (kind === 'notours') body = body.replace('<div class="held"><div>' + QR.replace('role="img"', 'aria-hidden="true"') + '</div></div>', '<div class="held" style="background:#F4EFE4;padding:20px 14px;display:grid;gap:8px;align-content:start"><b style="font:800 13px system-ui;color:#333">CAFÉ MENU</b>' + '<div style="padding:6px">' + QR.replace('role="img"', 'aria-hidden="true"').replace('fill="#1E2A1A"', 'fill="#3A3A3A"') + '</div></div>');
+    return '<div class="card fc back"><div class="chd"><b>Scan their code</b><span class="ibtn" role="button" aria-label="Show your code">' + ic('qr') + '</span></div>' + body + '</div>';
+  }
+  function entry(o) {
+    o = o || {};
+    var val = o.value ? '<span>' + o.value + '</span>' + (o.caret ? '<span class="caret"></span>' : '') : '<span class="ph-t">ABC-123</span>';
+    var msg = o.err ? '<div class="err" role="alert">' + ic('alert') + '<span>' + o.err + '</span></div>' : '';
+    return '<div class="or">or</div><div class="lbl">Enter their code</div>' +
+      '<div class="erow"><div class="field mono' + (o.err ? ' bad' : '') + '">' + val + '</div><span class="paste">' + ic('clip') + 'Paste</span></div>' + msg;
+  }
+  function pairScreen(inner) { return sb + '<div class="scr">' + inner + '</div>' + home; }
+  function banner(title, body) {
+    return '<div class="banner" role="status"><span class="ava pink" style="width:40px;height:40px;font-size:18px">S</span><div class="tx"><b>' + title + '</b><span>' + body + '</span></div><span class="ibtn" role="button" aria-label="Dismiss">' + ic('x') + '</span></div>';
+  }
+  function dialog(t, body, left, right, danger, icon) {
+    return '<div class="scrim"></div><div class="dlg" role="alertdialog"><div class="t">' + t + '</div><p class="body">' + body + '</p>' +
+      '<div class="foot"><span class="sec2">' + left + '</span><span class="sec2' + (danger ? ' danger' : '') + '">' + (icon ? ic(icon) : '') + right + '</span></div></div>';
+  }
+  function calling(extra) {
+    return sb + '<div class="scr tabbed"><div class="top"><span class="title">Calling' + flower(34) + '</span>' + ME + '</div>' +
+      '<div class="card pcard"><div class="prow"><span class="ava pink" style="width:56px;height:56px;font-size:24px">S</span><div><div class="nm">Sam</div><div class="mt">No calls yet. Give Sam a ring?</div></div></div>' +
+      '<div class="callpair"><span>' + ic('phone') + 'Audio</span><span>' + ic('video') + 'Video</span></div></div>' +
+      '<div class="card"><div class="h3" style="font-size:17px;font-weight:800">Notes</div><div class="empty">No notes yet. Draw Sam something?</div></div>' +
+      '<div class="h3">Recent calls</div><div class="empty" style="margin-top:-10px">Your calls with Sam show up here.</div>' +
+      '</div>' + tabs('Calling') + (extra || '');
+  }
+  function form(paired) {
+    return '<div class="fsheet"><div class="fnav"><span></span><b>Settings</b><span>Done</span></div>' +
+      '<div class="fh">APPEARANCE</div><div class="fsec"><div class="fseg"><span class="on">System</span><span>Light</span><span>Dark</span></div></div>' +
+      '<div class="fh">ACCOUNT</div><div class="fsec">' +
+      (paired ? '<div class="frow">Paired with Sam<small>Since 3 Nov</small></div><div class="frow red">Leave pair</div>' : '') +
+      '<div class="frow red">Sign out</div></div>' +
+      '<div class="fh"></div><div class="fsec"><div class="frow red' + (paired ? ' off' : '') + '">Delete account</div></div>' +
+      '<div class="ff">' + (paired ? 'Leave your pair first to delete your account' : 'Deletes your account and everything you made. This can’t be undone.') + '</div>' +
+      '</div>';
+  }
+  function settings(extra) {
+    return calling() + '<div class="scrim" style="background:rgba(0,0,0,.3);z-index:3"></div>' + form(true) + (extra || '');
+  }
+  function unpairedSettings(extra) {
+    return pairScreen(pairTop() + codeCard({ flat: true }) + entry()) + '<div class="scrim" style="background:rgba(0,0,0,.3);z-index:3"></div>' + form(false) + (extra || '');
+  }
+  var yay = sb + '<div class="yay"><div class="pair"><span class="ava blue">A</span><span class="ava pink">S</span></div>' +
+    '<div style="font-size:34px;font-weight:900;line-height:1.1">You’re paired!</div><p class="sub">Adam and Sam</p>' + flower(34) +
+    '<div class="tap">Tap to continue</div></div>' + home;
+  var welcome = sb + '<div class="center" style="bottom:190px;gap:18px;padding:0 32px">' + flower(96) +
+    '<div style="font-size:44px;font-weight:900;letter-spacing:-0.02em;line-height:1">buttercup</div>' +
+    '<p class="sub" style="max-width:300px">Calls, notes and sounds, just for the two of you.</p></div>' +
+    '<div style="position:absolute;left:20px;right:20px;bottom:50px;display:grid;gap:14px"><div class="prim">Get started</div>' +
+    '<p style="text-align:center;font-size:13px;font-weight:600;color:var(--q-sec)">You’ll sign in with Apple, then pair with your person.</p></div>' + home;
+  var welcomeDim = welcome.replace('<div class="prim">Get started</div>', '<div class="prim flat">Get started</div>');
+  function signinSheet(debug) {
+    var seeds = [['1A', 'Adam', 'Paired with 1B'], ['1B', 'Partner', 'Paired with 1A'], ['2A', 'Test 2A', 'Paired with 2B'], ['2B', 'Test 2B', 'Paired with 2A'], ['3A', 'Stranger', 'Unpaired'], ['3B', 'Test 3B', 'Unpaired']];
+    return '<div class="scrim"></div><div class="sheet" style="top:' + (debug ? 300 : 560) + 'px"><div class="grab"></div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px;font-weight:900">Sign in to buttercup</b><span class="tbtn">Cancel</span></div>' +
+      '<div class="apple">' + APPLE + 'Sign in with Apple</div>' +
+      '<p style="font-size:13px;font-weight:600;color:var(--q-sec);text-align:center;margin-top:-4px">We only use your name. You can hide your email.</p>' +
+      (debug ? '<div class="debug"><div class="dh"><b>' + ic('bug') + 'Debug build only</b><span>127.0.0.1:54321</span></div><div class="seeds">' +
+        seeds.map(function (s) { return '<div class="seed"><i>' + s[0] + '</i><span><b>' + s[1] + '</b><small>' + s[2] + '</small></span></div>'; }).join('') + '</div></div>' : '') +
+      home + '</div>';
+  }
+
+  var S = {
+    splash: '<div class="center">' + flower(96) + '</div>' + sb + home,
+    welcome: welcome,
+    signin: welcomeDim + signinSheet(false),
+    debug: welcomeDim + signinSheet(true),
+    name: sb + '<div class="scr"><div class="ttl"><span class="title">Your name</span>' + SQUIG + '</div>' +
+      '<p class="sub" style="margin-top:-6px">This is what they’ll see on calls and notes.</p>' +
+      '<div class="erow"><span class="ava blue" style="width:56px;height:56px;font-size:24px">A</span><div class="field"><span>Adam</span><span class="caret"></span></div></div>' +
+      '<p class="hint" style="padding-left:74px">From your Apple ID. Change it if you like.</p>' +
+      '<div class="lbl">Your colour</div><div class="dots" role="radiogroup" aria-label="Your colour">' +
+      [['#BFDDFF', 'Blue', 1], ['#FFC6D9', 'Pink'], ['#C9EDB6', 'Green'], ['#DCCDFF', 'Lilac'], ['#FFE88A', 'Yellow']].map(function (d) {
+        return '<span class="dot' + (d[2] ? ' on' : '') + '" role="radio" aria-label="' + d[1] + '"><i style="background:' + d[0] + '"></i></span>';
+      }).join('') + '</div>' +
+      '<div class="prim" style="margin-top:6px">Continue</div></div>' + kb,
+    pairLoading: pairScreen(pairTop() + codeCard({ loading: true }) + entry()),
+    pair: pairScreen(pairTop() + codeCard() + entry()),
+    pairWrong: pairScreen(pairTop() + codeCard() + entry({ value: 'K7N-Q2P', err: 'No invite with that code. Check it and try again' })),
+    pairLimited: pairScreen(pairTop() + codeCard() + entry({ value: 'H4R-W9C', err: 'Too many tries. Wait a few minutes.' })),
+    pairExpired: pairScreen(pairTop() + codeCard({ expired: true }) + entry()),
+    ended: pairScreen(pairTop() + banner('Sam ended your pair', 'Your notes, sounds and calls with Sam are hidden. Pair with Sam again within 7 days to get them back.') + codeCard()),
+    confirm: pairScreen(pairTop() + codeCard({ flat: true }) + entry({ value: 'R8T-2KX' })) +
+      '<div class="scrim" style="background:rgba(0,0,0,.3)"></div><div class="sheet" style="top:486px;justify-items:center;text-align:center;gap:12px"><div class="grab"></div>' +
+      '<span class="ava pink" style="width:72px;height:72px;font-size:32px;margin-top:8px">S</span>' +
+      '<div style="font-size:24px;font-weight:900">Pair with Sam?</div>' +
+      '<p class="sub" style="font-size:17px;color:var(--q-text)">You’ll share calls, notes and sounds with Sam.</p>' +
+      '<p style="font:700 15px var(--mono);color:var(--q-sec)">Code R8T-2KX</p>' +
+      '<div style="display:grid;gap:6px;width:100%;margin-top:4px"><div class="prim">Pair</div><span class="tbtn">Cancel</span></div>' + home + '</div>',
+    scanLive: pairScreen(pairTop() + backCard('live') + entry()),
+    scanNotOurs: pairScreen(pairTop() + backCard('notours') + entry()),
+    scanDenied: pairScreen(pairTop() + backCard('denied') + entry()),
+    scanSim: pairScreen(pairTop() + backCard('sim') + entry()),
+    scanDone: pairScreen(pairTop() + codeCard({ flat: true }) + entry({ value: 'R8T-2KX' })) +
+      '<div class="scrim" style="background:rgba(0,0,0,.16)"></div><div class="sheet" style="top:700px;justify-items:center;text-align:center;gap:12px"><div class="grab"></div>' +
+      '<span class="ava pink" style="width:72px;height:72px;font-size:32px;margin-top:8px">S</span><div style="font-size:24px;font-weight:900">Pair with Sam?</div></div>',
+    success: yay,
+    tabhome: calling(),
+    unpairedSettings: unpairedSettings(),
+    already: calling(dialog('You’re paired with Sam', 'Leave the pair in Settings first.', 'Not now', 'Open Settings', false)),
+    settings: settings(),
+    leave: settings(dialog('Leave your pair with Sam?', 'You’ll both lose access to your notes, sounds and calls. Pair with Sam again within 7 days to get them back.', 'Cancel', 'Leave pair', true, 'heartx')),
+    delete: unpairedSettings(dialog('Delete your account?', 'This deletes your account, notes, sounds and calls for good. This can’t be undone.', 'Cancel', 'Delete account', true, 'trash'))
+  };
+  document.querySelectorAll('.ph[data-s]').forEach(function (p) { p.innerHTML = S[p.getAttribute('data-s')]; });
+
+  var phones = document.querySelectorAll('[data-mode]');
+  function apply(m) {
+    phones.forEach(function (p) {
+      var mode = m === 'as' ? p.getAttribute('data-mode') : m;
+      p.classList.remove('lt', 'dk');
+      p.classList.add(mode);
+      var st = p.closest('.state');
+      var lab = st && st.querySelector('[data-ml]');
+      if (lab) lab.textContent = mode === 'lt' ? 'Light' : 'Dark';
+    });
+    document.querySelectorAll('.switch button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-m') === m)); });
+    try { localStorage.setItem('pair-mode', m); } catch (e) {}
+  }
+  document.querySelectorAll('.switch button').forEach(function (b) { b.addEventListener('click', function () { apply(b.getAttribute('data-m')); }); });
+  var saved = 'as';
+  try { saved = localStorage.getItem('pair-mode') || 'as'; } catch (e) {}
+  apply(saved);
+})();
+</script>

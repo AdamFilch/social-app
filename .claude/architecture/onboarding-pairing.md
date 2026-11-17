@@ -11,10 +11,12 @@ buttercup becomes a public App Store app (D1). A new user signs in with Apple, g
 **Pairing.** Both people see the same Pair screen. It shows *their own* invite in three forms that all carry one code:
 
 - a 6-character short code shown as `K7M-Q2P`, to read aloud or type,
-- a QR code of `buttercup://invite/K7MQ2P`, to scan with the iPhone Camera,
+- a QR code of `buttercup://invite/K7MQ2P`, to scan with buttercup's own scanner,
 - a Share button that sends the same link in Messages.
 
-Below that is "Enter their code". Whoever acts first is the receiver. Entering a code, scanning the QR or tapping the link shows a sheet, "Pair with {name}?", and tapping Pair creates the pair. The other screen polls every 2 s and moves to the tabs by itself.
+The code and QR sit on a **"My code" card**. A camera icon in the card's top-right corner flips it in place (a 3D flip) to a live camera viewfinder, and a QR icon flips it back. There is no domain yet, so the system Camera can't be relied on to open the app; buttercup reads the QR itself. The first buttercup QR the viewfinder sees stops the camera, flips the card back and fills in "Enter their code", which sits below the card.
+
+Whoever acts first is the receiver. Entering, pasting or scanning a code, or tapping the link, shows a sheet, "Pair with {name}?", and tapping Pair creates the pair. The other screen polls every 2 s and moves to the tabs by itself.
 
 An invite lives 1 hour. Each user has one live invite at a time, and "New code" cancels the old one. Five failed code attempts within 10 minutes lock a user out of code checks until the window passes.
 
@@ -49,7 +51,7 @@ These hold for all options:
 | Option | Inviter | Receiver (has app / no app) | Security | Verdict |
 |---|---|---|---|---|
 | Link `buttercup://invite/<code>` | Share in Messages | Tap / install, then type the code | Interception = whoever opens it first, but D7's confirm sheet and the inviter seeing who joined limit the harm | **Chosen**, part of one invite (D3) |
-| QR of the link | Nothing to do, it's on screen | Camera scan / install, then scan | Same as the link | **Chosen**. Spike: does the iOS 18 Camera open `buttercup://` QR codes? |
+| QR of the link | Nothing to do, it's on screen | Scan in buttercup's Pair screen / install, then scan | Same as the link | **Chosen**, read by an in-app scanner. If the system Camera also opens it, that's a bonus |
 | Short code (6 chars) | Read aloud | Type 6 characters | Guessable, so needs rate limiting (D4) | **Chosen** |
 | Both enter each other's code | Extra step | Extra step | Little gain over the confirm sheet | Rejected: doubles the steps |
 | Universal Link + web page | Share https link | Web page shows the code and the App Store link | Same | **Later**, once a domain exists (D6) |
@@ -94,8 +96,9 @@ unpaired ─► PairView
   │      └─► shows K7M-Q2P, QR, Share, "New code", "Expires in 52 min"
   ├─ every 2 s: select id from pairs where ended_at is null ─► row found ─► refresh() ─► ready
   │      (the same tick replaces my invite once it's < 5 min from expiry)
-  └─ receiver path (code typed / pasted / QR / link):
-        normalise ─► invite_preview(code)
+  └─ receiver path (code typed / pasted / scanned in-app / link):
+        InviteCode.parse ─► nil: "That code isn't right." (no server call, no attempt logged)
+        code ─► invite_preview(code)
           ├─ {error} ─► inline message (rate_limited shows "Too many tries. Wait a few minutes.")
           └─ {inviter_name, inviter_tint} ─► sheet "Pair with {name}?"
                  ├─ Cancel ─► back
@@ -105,9 +108,83 @@ link / QR opened while signedOut / needsName ─► code saved in UserDefaults �
 link / QR opened while ready ─► alert "You're paired with {name}. Leave the pair in Settings first."
 ```
 
-**Normalising a code.** On both client and server: take the last path part if it's a URL, upper-case it, and strip anything that isn't A–Z or 0–9. So `k7m-q2p`, `K7M Q2P` and `buttercup://invite/K7MQ2P` are all `K7MQ2P`.
+**Parsing a code: `InviteCode.parse(_:) -> String?`.** The typed field, `PasteButton`, the scanner and `openInvite` all go through this one function.
+
+1. Trim whitespace.
+2. If the string is a URL with scheme `buttercup` and host `invite`, take its last path part. Any other URL (a website, a Wi-Fi QR, an `https` link) returns `nil`. The `https://<domain>/invite/<code>` form is added in ticket 9.
+3. Remove `-` and spaces, then upper-case.
+4. It must match `^[2-9A-HJKMNP-Z]{6}$`, otherwise `nil`.
+
+So `k7m-q2p`, `K7MQ2P`, `K7M Q2P` and `buttercup://invite/K7MQ2P` all give `K7MQ2P`. `hello`, `K0M-Q2P` (contains 0) and `https://example.com` give `nil`.
+
+The server still strips non-alphanumerics and upper-cases in `invite_preview` / `accept_invite`, because it can't trust the client. A code the parser rejects never reaches the server, so it is never logged as a failed attempt.
 
 **Entry field.** It accepts 6 characters, inserts the dash for display, and uses `.textInputAutocapitalization(.characters)` with autocorrect off. A SwiftUI `PasteButton` pastes without the paste-permission prompt. Preview runs on its own when the 6th character arrives.
+
+### In-app QR scanner: the flip card (S-D1 – S-D6)
+
+The scanner has no button or sheet of its own. It lives on the back of the "My code" card, in the same space as the QR (S-D1).
+
+```
+PairCodeCard front ("My code": K7M-Q2P, QR) ── camera icon (top-right) ──► flip to back
+  back face, chosen in this order:
+  ├─ !DataScannerViewController.isSupported (Simulator) ─► "Camera not available — enter the code below"
+  ├─ first flip: Camera.requestAccess() ─► iOS prompt (back face shows a plain Surface meanwhile)
+  ├─ .denied ─► CameraBlockedView(.denied) with Open Settings
+  ├─ .restricted, or authorized but !isAvailable ─► CameraBlockedView(.unavailable) ("No camera available")
+  └─ authorized + isAvailable ─► QRScannerView (DataScannerViewController embedded in the card)
+        └─ QR seen ─► InviteCode.parse(payload)
+              ├─ nil ─► quiet hint "That's not a buttercup code" (2 s, once per payload), keep scanning
+              └─ code ─► camera stops ─► flip back to front ─► field = "K7M-Q2P"
+                    └─► preview(code) ─► "Pair with {name}?" sheet
+                          └─ {error} ─► message under the field; flip again to rescan
+back face ── QR icon (top-right) ──► flip to front (camera stops)
+```
+
+**Flip.**
+- The icon button sits in the card's top-right corner: `camera` on the front, `qrcode` on the back (S-D2). It is never hidden, not even in the Simulator (S-D3).
+- The flip is a `rotation3DEffect` around the y-axis with the default `.smooth` animation. With Reduce Motion on it becomes a cross-fade, following the spec's motion rule.
+- **The camera runs only while the back face is fully showing.** `QRScannerView` is mounted when the flip to the back *finishes* (`withAnimation(completion:)`) and unmounted when a flip to the front *starts*. So the live preview is never rotated in 3D, and the camera is off on the front face.
+- The camera also stops when PairView disappears, and when `scenePhase` isn't `.active` (S-D6). The card stays on its back face; when the app comes back to the front, the scanner mounts again.
+- **No haptic on a scan** (S-D5). T3 stays as it is.
+- Flipping hides my own QR. That's fine, because only one of the two people needs to scan. The 2 s pair poll keeps running on either face.
+
+**Scanner choice: VisionKit `DataScannerViewController`.**
+
+| | `DataScannerViewController` (VisionKit) | `AVCaptureMetadataOutput` (`.qr`) |
+|---|---|---|
+| Device support | iOS 16+ and A12+. The app is iPhone-only (`TARGETED_DEVICE_FAMILY = 1`) on iOS 18, and every iPhone that runs iOS 18 is A12 or newer (iPhone 11 is A13). So `isSupported` is false only in the Simulator | Any device with a camera |
+| Code to write | One `UIViewControllerRepresentable` (about 40 lines), embedded in the card's back face: `recognizedDataTypes: [.barcode(symbologies: [.qr])]`, `recognizesMultipleItems: false`, `isHighlightingEnabled: true`, `startScanning()` when mounted, `stopScanning()` in `dismantleUIViewController`, delegate `didAdd` → `payloadStringValue` | A session class, a metadata delegate and a preview. The `Camera` class in `Buttercup/Notes/CameraView.swift` is photo-specific (`.photo` preset, `AVCapturePhotoOutput`, zoom), so it would need a second mode or a new class |
+| UX for free | Focus, item highlighting, works at a distance and at an angle | Has to be built by hand |
+
+Recommendation: VisionKit. There is no fallback scanner: `isSupported` is true on every device the app runs on, and typing or pasting the code is always on the same screen. Switch to `AVCaptureMetadataOutput` only if the device check in ticket 11 shows VisionKit can't read a QR off another iPhone's screen.
+
+**What's reused from the repo.** There is no scanner and no `DataScannerViewController` wrapper yet.
+- **Permission flow.** `Camera.start(front:)` in `Buttercup/Notes/CameraView.swift` already reads `AVCaptureDevice.authorizationStatus(for: .video)` and asks for access when it's `.notDetermined`. That block is moved into `static func requestAccess() async -> AVAuthorizationStatus` on `Camera`. `start(front:)` calls it, and so does the scanner.
+- **Blocked state.** `CameraBlockedView` (`Buttercup/Notes/CameraBlockedView.swift`, today used only by `NoteCanvas`) is reused. Its photo-specific line ("Turn it on in Settings to take a photo for {name}.") becomes a `hint: String` parameter in place of `partnerName`. `NoteCanvas` passes its current sentence. The scanner passes "Turn it on in Settings to scan their code. You can also type it."
+- **Camera usage text.** `NSCameraUsageDescription` already exists in `Buttercup/Info.plist`, but it mentions only calls and note photos. App Review expects the purpose string to cover every use, so it becomes: "buttercup uses the camera so your partner can see you on video calls, so you can take photos for notes, and to scan your partner's pairing code."
+
+**Permission states (S-D3, S-D4).** The flip icon shows in every state.
+
+| State | Back face shows |
+|---|---|
+| Simulator (`isSupported == false`) | "Camera not available — enter the code below" (plain text, no icon or button) |
+| `.notDetermined` (first flip) | A plain Surface while the iOS prompt is up, then one of the rows below |
+| `.authorized` + `isAvailable` | Live viewfinder with "Point at the QR code on their screen" |
+| `.denied` | `CameraBlockedView(.denied)` with "Open Settings" |
+| `.restricted` (Screen Time / MDM) | `CameraBlockedView(.unavailable)` ("No camera available"), no Settings link |
+| Authorized but `isAvailable` false (camera busy) | `CameraBlockedView(.unavailable)` |
+
+**Rules.**
+- The camera stops at the first code `InviteCode.parse` accepts. The card flips back, then the confirm sheet appears once the flip has finished and the preview has returned (S-D6).
+- Server errors are shown under the field, not on the card. To rescan, flip the card again.
+- A scan is an attempt only when it reaches `invite_preview`, exactly like a typed code. A QR that isn't buttercup's, or a code in the wrong format, never calls the server.
+- Scanning your own QR, an expired code or hitting the rate limit shows the existing errors under the field: `cannot_pair_self` "That's your own invite.", `invite_expired` "That invite has expired. Ask for a new one.", `rate_limited` "Too many tries. Wait a few minutes."
+- Accessibility:
+  - The flip button's label is "Scan their code" on the front and "Show my code" on the back.
+  - Only the visible face is in the accessibility tree.
+  - A valid scan posts a VoiceOver announcement, "Code found".
+- The QR on the front face is drawn at 200 pt or more with a quiet zone, so another phone can read it at arm's length. The back face is the same size as the front.
 
 **How the inviter learns of the pair (D8).** A poll every 2 s while PairView is visible, plus the existing refresh when the app becomes active. The poll is one `pairs` select; the full `refresh()` runs only once a row appears.
 
@@ -288,7 +365,8 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 | `struct Invite { code: String; expiresAt: Date; url: URL; display: String }` | new | `display` = `K7M-Q2P`, `url` = `buttercup://invite/K7MQ2P` |
 | `SessionStore.invite(new: Bool = false) async throws -> Invite` | replaces `createInvite()` | Calls `pair_invite` |
 | `struct InvitePreview { code: String; inviterName: String; inviterTint: String? }` | new | |
-| `SessionStore.preview(_ input: String) async -> InvitePreview?` | new | Normalises the input (raw code or URL), calls `invite_preview`, and sets `inviteError` on `{error}` |
+| `enum InviteCode { static func parse(_ input: String) -> String?; static func display(_ code: String) -> String }` | new | The parsing rules under Flows › Pairing. `display` gives `K7M-Q2P`. A `ButtercupKitTests` target with one `InviteCodeTests` file covers the accepted and rejected examples |
+| `SessionStore.preview(_ input: String) async -> InvitePreview?` | new | `InviteCode.parse` first. Returns `nil` with "That code isn't right." when parsing fails, with no server call. Otherwise calls `invite_preview` and sets `inviteError` on `{error}` |
 | `SessionStore.acceptInvite(_ code: String) async` | changed | Decodes `{error}` instead of catching `PostgrestError`. Adds the messages for `rate_limited` and the "leave first" case |
 | `SessionStore.openInvite(_ url: URL) async` | changed | Saves the pending code in `UserDefaults.standard`. When `unpaired`, it sets `pendingPreview`, which PairView shows as the confirm sheet. When `ready`, it sets an alert message |
 | `SessionStore.pendingPreview: InvitePreview?` | new | Drives the confirm sheet |
@@ -307,7 +385,12 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 | `WelcomeView` | new | Logo, one line, "Get started" |
 | `SignInView` | rewritten | Release: `SignInWithAppleButton`. Debug: six seed buttons |
 | `NameView` | changed | Prefilled from Apple's given name |
-| `PairView` | rewritten | Code, QR (Core Image `CIQRCodeGenerator`), Share, New code, expiry, "Enter their code" with `PasteButton`, confirm sheet, banner, the 2 s poll |
+| `PairView` | rewritten | `PairCodeCard`, Share, New code, expiry, "Enter their code" with `PasteButton`, confirm sheet, banner, the 2 s poll |
+| `PairCodeCard(invite: Invite?, onCode: (String) -> Void)` | new | The flip card. Front: "My code", `K7M-Q2P`, QR (Core Image `CIQRCodeGenerator`, 200 pt or more). Back: the face chosen from the permission table. Holds `@State flipped` and the camera status, and reads `scenePhase` to unmount the scanner. The top-right icon button flips it. Calls `onCode` with a parsed code after flipping back |
+| `QRScannerView(onPayload: (String) -> Void)` | new | `UIViewControllerRepresentable` around `DataScannerViewController` (`import VisionKit`), embedded in the card's back face and clipped to its corner radius. Starts scanning when mounted and stops in `dismantleUIViewController`. The card shows the instruction line and the "not a buttercup code" hint on top of it |
+| `Camera.requestAccess()` | new (static, extracted) | The authorisation block moved out of `Camera.start(front:)` in `Buttercup/Notes/CameraView.swift` |
+| `CameraBlockedView` | changed | `partnerName: String` → `hint: String`. `NoteCanvas` passes its current sentence |
+| `Info.plist` `NSCameraUsageDescription` | changed | Adds "and to scan your partner's pairing code" |
 | `SettingsView` | changed | "Leave pair" in the Account section, above Sign out |
 | `ButtercupApp` | changed | `.loading` shows the splash. The `signedOut` state shows Welcome. Wires `onPairEnded` and `onNotPaired`. An alert for links opened while paired |
 
@@ -374,8 +457,13 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 
 | Risk | Plan |
 |---|---|
-| The iOS 18 Camera app might not offer to open `buttercup://` QR codes | **Spike** (PRD 1) on an iPhone 11. Fallback: an in-app scanner with VisionKit `DataScannerViewController`, behind a "Scan" button (S) |
-| Messages might not make `buttercup://` links tappable | Checked in the same spike. Fallback: the short code is in the share message text, e.g. "Pair with me on buttercup: K7M-Q2P buttercup://invite/K7MQ2P" |
+| The iOS 18 system Camera might not offer to open `buttercup://` QR codes | No longer blocking: the in-app scanner is the supported path. Noted as a manual check in ticket 7 |
+| Messages might not make `buttercup://` links tappable | Manual check in ticket 7. Fallback already in the design: the share text includes the code, e.g. "Pair with me on buttercup: K7M-Q2P buttercup://invite/K7MQ2P" |
+| VisionKit might read a QR shown on another iPhone's screen poorly (glare, low brightness, small QR) | TBD — needs validation on two devices in ticket 11. The QR is drawn at 200 pt or more with a quiet zone. Fallback: `AVCaptureMetadataOutput`, plus a `PreviewLayer` made reusable from `CameraView.swift` (S) |
+| The scanner can't be tested in the Simulator (`isSupported` is false) | The parser is covered by `InviteCodeTests`. The preview and confirm path is the same one typed codes use, so it can be tested in the Simulator by typing. Scanning itself is checked on a device |
+| `ButtercupKit` has no test target, and the package is iOS-only with a LiveKit binary dependency | TBD — needs validation by running `xcodebuild test -scheme ButtercupKit -destination 'platform=iOS Simulator,name=iPhone 17'` in ticket 7. If it won't run, move `InviteCode` checks into a `#if DEBUG` assert self-check |
+| `DataScannerViewController` embedded at card size (not full screen), clipped to rounded corners, inside a view that rotates in 3D | The scanner is mounted only after the flip to the back finishes and unmounted before a flip to the front starts, so it never animates in 3D. Whether it reads well at card size is TBD — needs validation on two devices in ticket 11 |
+| The confirm sheet could present while the card is still flipping | It waits for the flip-back animation's completion and for `preview()` to return |
 | Storage policies with `exists` against `public.notes` / `public.sounds` might not apply the table RLS the way expected | **Spike in pgTAP**: query `storage.objects` as the partner, the stranger (3A) and the ex (2A after leaving) |
 | `pg_net` reaching `functions serve` from the local DB container, and the Vault secret setup locally and hosted | TBD — needs validation by a local run (URL `http://host.docker.internal:54321/functions/v1/purge-ended-pairs` or the internal Kong host) |
 | `storage.remove` limit on paths per call | TBD — needs validation against the Storage API. Chunks of 100 until confirmed |
@@ -393,16 +481,17 @@ Ordered. "∥" marks tickets that can run in parallel.
 
 | # | Ticket | Single purpose | After | ∥ |
 |---|---|---|---|---|
-| 1 | Spike: QR and link | Does the iOS 18 Camera open a `buttercup://invite/…` QR in the app, and are such links tappable in Messages? Decide whether an in-app scanner is needed | — | ∥ 2, 3, 4, 5, 6 |
-| 2 | Backend: end pair + short code + rate limit + preview | `pairs.ended_at` and the partial indexes, `is_paired_with`, `current_pair_id`, `new_invite_code`, `pair_invites` changes, `pair_code_attempts`, `pair_invite`, `invite_preview`, `accept_invite` (jsonb, reactivation, `23505`), `leave_pair`, `start-call` active-pair filter, `purge-pairing-leftovers` cron, pgTAP | — | ∥ 1, 4, 5, 6 |
+| 1 | ~~Spike: QR and link~~ **Dropped** | The in-app scanner is decided, and no decision depends on what the system Camera or Messages do: the share text always carries the code. The two checks move into ticket 7's manual verification | — | — |
+| 2 | Backend: end pair + short code + rate limit + preview | `pairs.ended_at` and the partial indexes, `is_paired_with`, `current_pair_id`, `new_invite_code`, `pair_invites` changes, `pair_code_attempts`, `pair_invite`, `invite_preview`, `accept_invite` (jsonb, reactivation, `23505`), `leave_pair`, `start-call` active-pair filter, `purge-pairing-leftovers` cron, pgTAP | — | ∥ 4, 5, 6 |
 | 3 | Backend: pair scoping + 7-day purge | `pair_id` on notes, sounds and calls with `set_pair_id()`, backfill, RLS and storage select changes, `set_sound_position`, `reorder_sounds`, `start-call` writes `pair_id`, `purge-ended-pairs` Edge Function and the `pg_net` cron, pgTAP (paired / partner / stranger / ex) and Deno tests | 2 | ∥ 4, 5, 6 |
-| 4 | Client: Sign in with Apple + debug test users + seed | Apple capability, `signInWithApple`, `NameView` prefill, `#if DEBUG` seed buttons, removing the email-code UI, seed users 2A/2B/3B, hosted Apple provider settings, **turn off the Email provider (sign-ups and sign-ins) on the hosted project** so Release is Apple-only, `claude.md` / `README.md` tables | — (paid account for the Release path) | ∥ 1, 2, 3, 5, 6 |
-| 5 | Client: welcome + splash + restore first | `WelcomeView`, splash `.loading`, restore-first `refresh()`, pending code saved to `UserDefaults` | 6 for visuals | ∥ 1–4 |
-| 6 | Design: welcome, Pair, confirm sheet, Leave | Screens and copy for Welcome, the Pair screen (code, QR, Share, New code, expiry, entry, banner), the "Pair with {name}?" sheet, Settings "Leave pair" and its confirm dialog | — | ∥ 1–4 |
-| 7 | Client: Pair screen | `invite()`, QR, Share text with the code, "New code", expiry, entry with normalisation and `PasteButton`, `preview()` + confirm sheet, `acceptInvite` with jsonb errors, the 2 s `isPaired()` poll, the link-while-paired alert | 1, 2, 6 | ∥ 8 |
+| 4 | Client: Sign in with Apple + debug test users + seed | Apple capability, `signInWithApple`, `NameView` prefill, `#if DEBUG` seed buttons, removing the email-code UI, seed users 2A/2B/3B, hosted Apple provider settings, **turn off the Email provider (sign-ups and sign-ins) on the hosted project** so Release is Apple-only, `claude.md` / `README.md` tables | — (paid account for the Release path) | ∥ 2, 3, 5, 6 |
+| 5 | Client: welcome + splash + restore first | `WelcomeView`, splash `.loading`, restore-first `refresh()`, pending code saved to `UserDefaults` | 6 for visuals | ∥ 2–4 |
+| 6 | Design: welcome, Pair, confirm sheet, scanner, Leave | Screens and copy for Welcome; the Pair screen (Share, New code, expiry, entry, banner); the **"My code" flip card**: front (code, QR, camera icon top-right), back (viewfinder, QR icon top-right, instruction line, "not a buttercup code" hint, "Camera not available — enter the code below", the denied / unavailable `CameraBlockedView` states at card size), and the flip with its Reduce Motion fade; the "Pair with {name}?" sheet; Settings "Leave pair" and its confirm dialog | — | ∥ 2–4 |
+| 7 | Client: Pair screen | `invite()`, QR, Share text with the code, "New code", expiry, `InviteCode.parse` / `display` with `InviteCodeTests`, entry and `PasteButton`, `preview()` + confirm sheet, `acceptInvite` with jsonb errors, the 2 s `isPaired()` poll, the link-while-paired alert. Manual checks on an iOS 18 device: does the system Camera offer to open the QR, and is the shared link tappable in Messages? Record the results only | 2, 6 | ∥ 8 |
 | 8 | Client: Leave + reset + banner | Settings "Leave pair", `leavePair()`, ending an active call first, `onPairEnded` with the store resets (also on sign out), `not_paired` handling in the outbox, `endedPartnerName` banner. **Leave confirm dialog copy:** title "Leave your pair with {name}?", body "You'll both lose access to your notes, sounds and calls. Pair with {name} again within 7 days to get them back.", buttons "Leave pair" (destructive) / "Cancel" | 2, 3, 6 | ∥ 7 |
 | 9 | Later: Universal Links + web page | Domain, AASA, associated-domains entitlement, `https://<domain>/invite/<code>` that opens the app or shows the code and the App Store link, QR and Share switch to https | A domain (D6) | — |
-| 10 | Account deletion ([32]) | Settings › Delete account; Apple token revoke; immediate purge of the pair's content. Required by App Store Guideline 5.1.1(v); blocks public release. See `.claude/prds/32-account-deletion.prd.md` | 2, 3, 4 | ∥ 7, 8 |
+| 10 | Account deletion ([32]) | Settings › Delete account, only while unpaired (leave first); Apple token revoke; immediate purge of any ended pair still in its 7-day window. Required by App Store Guideline 5.1.1(v); blocks public release. See `.claude/prds/32-account-deletion.prd.md` | 2, 3, 4 | ∥ 7, 8 |
+| 11 | Client: in-app QR scanner (flip card) | `PairCodeCard` flip (3D, Reduce Motion fade, top-right camera / QR icon), `QRScannerView` (VisionKit) embedded in the back face, mounted only while the back is fully showing and the app is active; the back-face states (Simulator text, prompt, denied, restricted, busy); `Camera.requestAccess()` extracted; `CameraBlockedView` `hint` parameter; the `NSCameraUsageDescription` text; the hint for foreign QR codes; after a valid scan: stop, flip back, fill the field, `preview()`, confirm sheet. No haptic. Device check: scan a Pair-screen QR off a second iPhone at card size | 6, 7 | ∥ 8 |
 
 ## Open questions
 
@@ -415,6 +504,8 @@ These were not part of the Decision Log and are left for the user:
 3. **Expected users in 1 year, and the hosted Supabase plan.** These are needed to fill in the Baseline and to confirm the Triggers.
 4. ~~**Leave confirm copy.**~~ Moved into ticket 8 with the recommended wording. Should it say the data can be restored within 7 days?
    - **Recommended:** yes, "You'll both lose access to your notes, sounds and calls. Pair with {name} again within 7 days to get them back."
+5. ~~**Scan button in the Simulator.**~~ Answered (S-D3): there is no separate Scan button. The flip icon always shows, and in the Simulator the back face reads "Camera not available — enter the code below".
+6. ~~**Haptics decision T3.**~~ Answered (S-D5): no haptic on a scan. T3 is unchanged.
 
 ## Decision Log (confirmed 2026-11-16)
 
@@ -437,3 +528,14 @@ These were not part of the Decision Log and are left for the user:
 | D15 | Partner notice | Banner "{name} ended your pair" on the next refresh. No push |
 | D16 | Offline notes cache | Out of scope, separate feature |
 | D17 | decisions.md Q8 | Updated to Sign in with Apple + invite link/QR/short code |
+
+### Scanner decisions (confirmed 2026-11-17)
+
+| # | Topic | Decision |
+|---|---|---|
+| S-D1 | Where the scanner lives | No separate Scan button or sheet. The QR card flips in place (3D) to a live viewfinder in the same space. `DataScannerViewController` is embedded in the card's back face |
+| S-D2 | Flip control | Icon button in the card's top-right: camera icon on the "My code" side, QR icon on the camera side |
+| S-D3 | Simulator | The flip still works. The camera side reads "Camera not available — enter the code below". The icon isn't hidden |
+| S-D4 | Permission | iOS prompt on the first flip. Denied: `CameraBlockedView` with Open Settings. Restricted or unavailable: the "No camera available" view |
+| S-D5 | Haptic | No scan haptic. T3 unchanged |
+| S-D6 | After a valid scan | Camera stops, the card flips back, the code fills the field, then `invite_preview` and the confirm sheet. A server error shows under the field, and the user flips again to rescan. The camera also stops whenever the card is on the front or the screen or app goes to the background |
