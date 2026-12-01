@@ -207,20 +207,20 @@ The pair lookup adds `.is("ended_at", null)` and still returns 403 `not_paired`.
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: `pair_invite` returns a 6-character code from the allowed alphabet with `expires_at` about 1 hour ahead; a second call returns the same code; with `p_new` true it returns a different one and only one open invite exists.
-- [ ] AC2: `pair_invite` with under 5 minutes left replaces the invite. Paired caller gets `{error: already_paired}`.
-- [ ] AC3: Direct `insert into pair_invites` as an authenticated user is denied.
-- [ ] AC4: `invite_preview` returns `inviter_name` and `inviter_tint` for a live code, accepts `k7m-q2p` style input, and returns each of `invite_not_found`, `invite_expired`, `invite_used`, `cannot_pair_self`, `already_paired` for the matching case.
-- [ ] AC5: After 5 failed previews or accepts the 6th returns `rate_limited` and the attempt rows are still present afterwards; `cannot_pair_self` and success log nothing; the limit lifts after 10 minutes (shift `created_at` in the test).
-- [ ] AC6: `accept_invite` creates a pair and returns `{pair_id, created_at, restored: false}`; the invite is marked used and both users' other open invites are gone.
-- [ ] AC7: After `leave_pair`, accepting the same couple's invite within 7 days returns `restored: true` with the original `pair_id` and `created_at`; after 8 days (shift `ended_at`) it creates a new row.
-- [ ] AC8: Two simultaneous accepts of each other's codes leave one active pair and return `already_paired` to the loser, never a raw `23505`.
-- [ ] AC9: `leave_pair` sets `ended_at`, ends a ringing and an answered call of the pair, and is a no-op when repeated or unpaired.
-- [ ] AC10: `is_paired_with` and `current_pair_id()` are false/null for a user whose only pair has ended; the ex can no longer read the other person's profile.
-- [ ] AC11: `start-call` returns 403 `not_paired` for a user whose pair ended (Deno test).
-- [ ] AC12: `purge-pairing-leftovers` removes attempts older than 1 day and invites expired over 1 day ago, and keeps newer ones.
-- [ ] AC13: Seed users 2A, 2B, 3B exist with password `password`; 2A↔2B are paired, 3B is unpaired, 1A↔1B content is untouched.
-- [ ] AC14: `supabase db reset && supabase test db && supabase db lint` and the function tests pass.
+- [x] AC1: `pair_invite` returns a 6-character code from the allowed alphabet with `expires_at` about 1 hour ahead; a second call returns the same code; with `p_new` true it returns a different one and only one open invite exists.
+- [x] AC2: `pair_invite` with under 5 minutes left replaces the invite. Paired caller gets `{error: already_paired}`.
+- [x] AC3: Direct `insert into pair_invites` as an authenticated user is denied.
+- [x] AC4: `invite_preview` returns `inviter_name` and `inviter_tint` for a live code, accepts `k7m-q2p` style input, and returns each of `invite_not_found`, `invite_expired`, `invite_used`, `cannot_pair_self`, `already_paired` for the matching case.
+- [x] AC5: After 5 failed previews or accepts the 6th returns `rate_limited` and the attempt rows are still present afterwards; `cannot_pair_self` and success log nothing; the limit lifts after 10 minutes (shift `created_at` in the test).
+- [x] AC6: `accept_invite` creates a pair and returns `{pair_id, created_at, restored: false}`; the invite is marked used and both users' other open invites are gone.
+- [x] AC7: After `leave_pair`, accepting the same couple's invite within 7 days returns `restored: true` with the original `pair_id` and `created_at`; after 8 days (shift `ended_at`) it creates a new row.
+- [x] AC8: Two simultaneous accepts of each other's codes leave one active pair and return `already_paired` to the loser, never a raw `23505`.
+- [x] AC9: `leave_pair` sets `ended_at`, ends a ringing and an answered call of the pair, and is a no-op when repeated or unpaired.
+- [x] AC10: `is_paired_with` and `current_pair_id()` are false/null for a user whose only pair has ended; the ex can no longer read the other person's profile.
+- [x] AC11: `start-call` returns 403 `not_paired` for a user whose pair ended (Deno test).
+- [x] AC12: `purge-pairing-leftovers` removes attempts older than 1 day and invites expired over 1 day ago, and keeps newer ones.
+- [x] AC13: Seed users 2A, 2B, 3B exist with password `password`; 2A↔2B are paired, 3B is unpaired, 1A↔1B content is untouched.
+- [x] AC14: `supabase db reset && supabase test db && supabase db lint` and the function tests pass.
 
 ## Required Changes
 - **Migration**: [Data Model](#data-model), `new_invite_code`, the four RPCs, the cron job, grants to `authenticated` only.
@@ -236,4 +236,4 @@ The pair lookup adds `.is("ended_at", null)` and still returns 403 `not_paired`.
 - [ ] Open item 2: expected users in one year and the hosted Supabase plan. Needed to confirm the Scaling baseline and the rate-limit triggers. Does not block this build. See [open-items.md](../open-items.md).
 
 ---
-*Status: READY — ticket [33]*
+*Status: COMPLETED — PR #32*

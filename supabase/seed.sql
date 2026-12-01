@@ -1,7 +1,10 @@
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change) values
   ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111111', 'authenticated', 'authenticated', 'adam@example.com', extensions.crypt('password', extensions.gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', ''),
   ('00000000-0000-0000-0000-000000000000', '22222222-2222-2222-2222-222222222222', 'authenticated', 'authenticated', 'partner@example.com', extensions.crypt('password', extensions.gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', ''),
-  ('00000000-0000-0000-0000-000000000000', '33333333-3333-3333-3333-333333333333', 'authenticated', 'authenticated', 'stranger@example.com', extensions.crypt('password', extensions.gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
+  ('00000000-0000-0000-0000-000000000000', '33333333-3333-3333-3333-333333333333', 'authenticated', 'authenticated', 'stranger@example.com', extensions.crypt('password', extensions.gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', ''),
+  ('00000000-0000-0000-0000-000000000000', '55555555-5555-5555-5555-555555555555', 'authenticated', 'authenticated', '2a@example.com', extensions.crypt('password', extensions.gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', ''),
+  ('00000000-0000-0000-0000-000000000000', '66666666-6666-6666-6666-666666666666', 'authenticated', 'authenticated', '2b@example.com', extensions.crypt('password', extensions.gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', ''),
+  ('00000000-0000-0000-0000-000000000000', '77777777-7777-7777-7777-777777777777', 'authenticated', 'authenticated', '3b@example.com', extensions.crypt('password', extensions.gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '');
 
 update public.profiles set display_name = 'Adam', time_zone = 'Europe/London', avatar_tint = 'NotePaperBlue'
 where id = '11111111-1111-1111-1111-111111111111';
@@ -10,8 +13,16 @@ where id = '22222222-2222-2222-2222-222222222222';
 update public.profiles set display_name = 'Stranger'
 where id = '33333333-3333-3333-3333-333333333333';
 
+update public.profiles set display_name = 'Alex', time_zone = 'Europe/London', avatar_tint = 'NotePaperBlue'
+where id = '55555555-5555-5555-5555-555555555555';
+update public.profiles set display_name = 'Blake', time_zone = 'Europe/London', avatar_tint = 'NotePaperPink'
+where id = '66666666-6666-6666-6666-666666666666';
+update public.profiles set display_name = 'Casey', time_zone = 'Europe/London'
+where id = '77777777-7777-7777-7777-777777777777';
+
 insert into public.pairs (user_a, user_b, created_at) values
-  ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', now() - interval '45 days');
+  ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', now() - interval '45 days'),
+  ('55555555-5555-5555-5555-555555555555', '66666666-6666-6666-6666-666666666666', now() - interval '10 days');
 
 insert into public.catalog_entries (id, hobby, source, external_id, title, details) values
   ('c0000000-0000-0000-0000-000000000001', 'reading', 'openlibrary', 'OL1W', 'Sample Book', '{"chapter_count": 12}'),

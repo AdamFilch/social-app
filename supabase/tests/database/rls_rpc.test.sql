@@ -8,7 +8,7 @@ $$;
 
 select is(
   (select count(*)::int from pg_tables where schemaname = 'public' and rowsecurity),
-  13, 'AC2: 13 public tables with RLS enabled'
+  14, 'AC2: 14 public tables with RLS enabled'
 );
 
 insert into auth.users (instance_id, id, aud, role, email)
@@ -144,33 +144,34 @@ set local role authenticated;
 select is((select count(*)::int from storage.objects where bucket_id = 'notes'), 0, 'AC12: stranger cannot select the object');
 reset role;
 
-insert into public.pair_invites (code, created_by, expires_at) values ('expired', '33333333-3333-3333-3333-333333333333', now() - interval '1 minute');
-insert into public.pair_invites (code, created_by, used_by, used_at) values ('used', '33333333-3333-3333-3333-333333333333', '11111111-1111-1111-1111-111111111111', now());
-insert into public.pair_invites (code, created_by) values ('stranger', '33333333-3333-3333-3333-333333333333');
-insert into public.pair_invites (code, created_by) values ('newuser', '44444444-4444-4444-4444-444444444444');
+insert into public.pair_invites (code, created_by, expires_at) values ('EXPRD2', '22222222-2222-2222-2222-222222222222', now() - interval '1 minute');
+insert into public.pair_invites (code, created_by, used_by, used_at) values ('USEDC2', '33333333-3333-3333-3333-333333333333', '11111111-1111-1111-1111-111111111111', now());
+insert into public.pair_invites (code, created_by) values ('STRNG2', '33333333-3333-3333-3333-333333333333');
+insert into public.pair_invites (code, created_by) values ('NEWUS2', '44444444-4444-4444-4444-444444444444');
 
 select pg_temp.login('33333333-3333-3333-3333-333333333333');
 set local role authenticated;
-select throws_ok($$select public.accept_invite('missing')$$, 'P0001', 'invite_not_found', 'AC8: unknown code rejected');
-select throws_ok($$select public.accept_invite('expired')$$, 'P0001', 'invite_expired', 'AC8: expired invite rejected');
-select throws_ok($$select public.accept_invite('used')$$, 'P0001', 'invite_used', 'AC8: used invite rejected');
-select throws_ok($$select public.accept_invite('stranger')$$, 'P0001', 'cannot_pair_self', 'AC8: self invite rejected');
+select is(public.accept_invite('ZZZZZZ') ->> 'error', 'invite_not_found', 'AC8: unknown code rejected');
+select is(public.accept_invite('EXPRD2') ->> 'error', 'invite_expired', 'AC8: expired invite rejected');
+select is(public.accept_invite('USEDC2') ->> 'error', 'invite_used', 'AC8: used invite rejected');
+select is(public.accept_invite('STRNG2') ->> 'error', 'cannot_pair_self', 'AC8: self invite rejected');
 reset role;
 
 select pg_temp.login('11111111-1111-1111-1111-111111111111');
 set local role authenticated;
-select throws_ok($$select public.accept_invite('stranger')$$, 'P0001', 'already_paired', 'AC8: already-paired user rejected');
+select is(public.accept_invite('STRNG2') ->> 'error', 'already_paired', 'AC8: already-paired user rejected');
 reset role;
 
 select pg_temp.login('33333333-3333-3333-3333-333333333333');
 set local role authenticated;
+select set_config('t.pair', public.accept_invite('NEWUS2') ->> 'pair_id', true);
 select is(
-  (select array[p.user_a, p.user_b] from public.accept_invite('newuser') p),
+  (select array[p.user_a, p.user_b] from public.pairs p where p.id = current_setting('t.pair')::uuid),
   array['33333333-3333-3333-3333-333333333333', '44444444-4444-4444-4444-444444444444']::uuid[],
   'AC8: success creates pair with user_a < user_b'
 );
 reset role;
-select is((select used_by from public.pair_invites where code = 'newuser'), '33333333-3333-3333-3333-333333333333'::uuid, 'AC8: invite marked used');
+select is((select used_by from public.pair_invites where code = 'NEWUS2'), '33333333-3333-3333-3333-333333333333'::uuid, 'AC8: invite marked used');
 
 select * from finish();
 rollback;

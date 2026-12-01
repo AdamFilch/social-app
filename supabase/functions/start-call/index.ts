@@ -4,7 +4,7 @@ import { livekitUrl, roomHasParticipants, token } from "../_shared/livekit.ts";
 serve(async (me, { kind }) => {
   if (kind !== "audio" && kind !== "video") throw new HttpError(400, "bad_request");
   const pair = must(
-    await admin.from("pairs").select("user_a, user_b").or(`user_a.eq.${me},user_b.eq.${me}`).maybeSingle(),
+    await admin.from("pairs").select("user_a, user_b").or(`user_a.eq.${me},user_b.eq.${me}`).is("ended_at", null).maybeSingle(),
   );
   if (!pair) throw new HttpError(403, "not_paired");
   const partner = pair.user_a === me ? pair.user_b : pair.user_a;
