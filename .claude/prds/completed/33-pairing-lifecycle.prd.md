@@ -236,4 +236,4 @@ The pair lookup adds `.is("ended_at", null)` and still returns 403 `not_paired`.
 - [ ] Open item 2: expected users in one year and the hosted Supabase plan. Needed to confirm the Scaling baseline and the rate-limit triggers. Does not block this build. See [open-items.md](../open-items.md).
 
 ---
-*Status: COMPLETED — PR #PENDING*
+*Status: COMPLETED — PR #32*
