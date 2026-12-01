@@ -1,11 +1,11 @@
 # [34]: Pair scoping and purge
 
-**Source:** [architecture/onboarding-pairing.md](../architecture/onboarding-pairing.md) (suggested ticket 3). **Depends on:** [33]: Pairing lifecycle merged. **Blocks:** [41], [32], and the Hobbies backend (which must repeat the pattern).
+**Source:** [architecture/onboarding-pairing.md](../architecture/onboarding-pairing.md) (suggested ticket 3). **Depends on:** [33]: Pairing lifecycle merged, and the spikes [42], [43] and [44] answered. **Blocks:** [41], [32], and the Hobbies backend (which must repeat the pattern).
 
 Today a new partner would see the old partner's notes, sounds and calls, because they are visible by sender and caller, not by pair. This ticket scopes notes, sounds and calls to the pair they were made in. When a pair ends, its content disappears for both people at once. If the same two pair again within 7 days it comes back. After 7 days a daily job deletes the rows and the storage files.
 
 ## Summary
-Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and moves the select policies, storage read policies and two sound functions onto it. Adds the `purge-ended-pairs` Edge Function and its `pg_net` cron. Three items in [open-items.md](../open-items.md) (4, 5, 6) must be answered while building this; they are listed as the first steps in [Required Changes](#required-changes) and are not resolved here.
+Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and moves the select policies, storage read policies and two sound functions onto it. Adds the `purge-ended-pairs` Edge Function and its `pg_net` cron. Three questions must be answered before this is built; they are the spikes [42], [43] and [44].
 
 ## Users
 - **Primary**: two paired people, and the one who left, and their ex.
@@ -49,7 +49,7 @@ Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and mo
 | A1 | `set_pair_id()` source of truth | The **sender's** active pair, read from `sender_id` (not `auth.uid()`), overwriting any client value; raises `not_paired` when none | Seed inserts as superuser must work; a client can't attach a row to another pair | Claude — from the architecture |
 | A2 | Trigger order on `sounds` | `sounds_pair_id` fires before `sounds_set_position` (alphabetical: `p` before `s`) | `set_sound_position` reads `pair_id` | Claude — from the architecture |
 | A3 | Storage `sounds` delete policy | Unchanged (own or partner's folder via `is_paired_with`) | The outbox deletes the row before the file | Claude — from the architecture |
-| A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 until open item 6 is answered | The architecture's stated default | Claude — straightforward |
+| A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 until [44] gives the tested size | The architecture's stated default | Claude — straightforward |
 
 ## Overview
 `current_pair_id()` ([33]) is the one lookup every policy uses, written as `(select public.current_pair_id())` so Postgres runs it once per statement. A row is visible when its `pair_id` equals the caller's current pair. When the pair ends, `current_pair_id()` is null for both people, so nothing matches. A reactivation brings the same `pair_id` back.
@@ -59,7 +59,7 @@ Questions the data answers:
 2. **Which files belong to a pair?** → `notes.image_path` and `sounds.audio_path` where `pair_id = $1`.
 
 Non-obvious design decisions:
-1. **Storage reads follow the table rows.** The storage policy asks `exists (select 1 from public.notes n where n.image_path = name)`, and notes RLS answers it, so a hidden note's file is hidden too. Whether this behaves as expected for the ex is open item 4.
+1. **Storage reads follow the table rows.** The storage policy asks `exists (select 1 from public.notes n where n.image_path = name)`, and notes RLS answers it, so a hidden note's file is hidden too. Whether this behaves as expected for the ex is the question in [42].
 2. **The purge deletes files first, then the `pairs` row.** The row delete cascades to notes, favourites, sounds and calls. A crashed run leaves the row in place and is retried the next day; deleting a file twice is harmless.
 3. **Re-pair and purge never race.** `accept_invite` reactivates only rows ended within 7 days; the purge touches only older ones ([33]).
 
@@ -141,10 +141,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 - [ ] AC9: `supabase db reset && supabase test db && supabase db lint` and the function tests pass.
 
 ## Required Changes
-- **First, before the migration (spikes; report each answer to the user and delete the open-items row it settles):**
-  - Open item 4: pgTAP spike of the `exists` storage policies as partner, stranger (3A) and ex (2A).
-  - Open item 5: `pg_net` URL and Vault secret setup, locally and on hosted. Local URL candidates in the architecture Risks: `http://host.docker.internal:54321/functions/v1/purge-ended-pairs` or the internal Kong host.
-  - Open item 6: how many paths `storage.remove` accepts per call (chunks of 100 until confirmed).
+- **Spike answers**: build with the answers recorded by [42] (storage read policy text), [43] (`pg_net` URL and Vault steps) and [44] (chunk size).
 - **Migration**: [Data Model](#data-model).
 - **Edge Functions**: [Writers](#writers).
 - **Tests**: pgTAP and Deno for paired, partner, stranger and ex.
@@ -154,14 +151,12 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 - **Closes known gaps**: none quoted yet.
 
 ## Open Questions
-- [ ] Open item 4 (blocks this ticket): do the storage read rules hide files from an ex-partner? Spike in pgTAP. See [open-items.md](../open-items.md).
-- [ ] Open item 5 (blocks the 7-day purge): `pg_net` URL and Vault secret setup, local and hosted.
-- [ ] Open item 6 (blocks the purge and [32]): paths per `storage.remove` call.
+- [ ] Blocked by [42] (storage read rules for the ex), [43] (`pg_net` and Vault setup) and [44] (`storage.remove` limit). Build starts once they are answered.
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| Storage `exists` policies don't apply table RLS as expected | Medium | An ex could still read files | Open item 4 spike first; fall back to a pair-folder rule if it fails |
+| Storage `exists` policies don't apply table RLS as expected | Medium | An ex could still read files | [42] answers this first; fall back to a pair-folder rule if it fails |
 | A new partner deletes old-pair sound files in your folder by guessing the UUID path | Low | Lost old files | Make the delete policy row-based if the outbox order changes |
 
 ---

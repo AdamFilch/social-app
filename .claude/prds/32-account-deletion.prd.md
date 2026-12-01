@@ -1,6 +1,6 @@
 # [32]: Account deletion
 
-**Depends on:** tickets 2, 3 and 4 of [onboarding-pairing](../architecture/onboarding-pairing.md): `leave_pair` and `ended_at`, the `pair_id` scoping and the `purge-ended-pairs` Edge Function, and Sign in with Apple. **Blocks:** public App Store release.
+**Depends on:** [33]: Pairing lifecycle (`leave_pair` and `ended_at`), [34]: Pair scoping and purge (the `pair_id` scoping and the `purge-ended-pairs` Edge Function), [36]: Sign in with Apple, [38]: Settings sheet and avatar button (the Settings sheet its row goes in), and [44]: Spike: storage.remove paths per call (the chunk size for its storage delete). **Blocks:** public App Store release.
 
 App Store Guideline 5.1.1(v) says an app that lets people create an account must also let them delete it from inside the app. When the account was made with Sign in with Apple, the app must also revoke the Apple token. This ticket adds **Settings › Delete account**. You can only delete while unpaired: leave your pair first, then delete. Deleting removes your account and everything you made.
 
@@ -22,7 +22,7 @@ App Store Guideline 5.1.1(v) says an app that lets people create an account must
 **MVP**
 - Settings "Delete account" row, a confirm dialog, then re-authenticating with Sign in with Apple
 - `supabase/functions/delete-account/index.ts` (Apple revoke, immediate purge, `auth.admin.deleteUser`)
-- Reuse the storage-delete helper from `purge-ended-pairs` (move it into `_shared/` if it isn't there already)
+- Reuse the storage-delete helper from `purge-ended-pairs` (move it into `_shared/` if it isn't there already), with the chunk size found by [44]
 - Client: `SessionStore.deleteAccount()`, then `onPairEnded`'s reset, then `.signedOut`
 - Deno tests; pgTAP cases if a SQL helper is added
 
@@ -42,8 +42,9 @@ App Store Guideline 5.1.1(v) says an app that lets people create an account must
 | D1 | Separate ticket | Yes, its own PRD so it isn't lost | Stated by user | User |
 | D2 | Apple token revoke | Re-authenticate at delete time and send the `authorizationCode` to the function, which exchanges it and then revokes. No Apple refresh token is ever stored | Supabase doesn't keep the Apple refresh token; storing one adds a secret to look after | Claude — straightforward |
 | D3 | Deleting while paired | Not allowed: leave first, then delete. The server refuses with `still_paired`; the row is disabled with a hint while paired | Avoids deleting the partner's data out from under them | User |
+| D6 | Where the row goes | In the Settings sheet from [38]; the "Paired with" and "Leave pair" rows come from [38] and [41]. This ticket adds only the Delete account row, its footers and the dialog | Settings is now a sheet opened from the avatar (spec R7), not a tab | User |
 | D5 | Ended pair still in its 7-day window | Purged right away on delete | Deleting the user cascades the pair row, so the daily purge could no longer find its files | Claude — straightforward |
-| D4 | Dialog copy | Title "Delete your account?", body "This deletes your account and everything you made for good. This can't be undone.", buttons "Delete account" (destructive) / "Cancel" | Matches the leave dialog's tone | Claude — veto at review |
+| D4 | Dialog copy (body updated by spec revision R6) | Title "Delete your account?", body "This deletes your account, notes, sounds and calls for good. This can't be undone.", buttons "Delete account" (destructive) / "Cancel" | Matches the leave dialog's tone | Claude — veto at review; body text changed to the approved spec's state 19 |
 
 ## End-to-end flow
 ```

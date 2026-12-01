@@ -1,11 +1,11 @@
 # [40]: In-app QR scanner
 
-**Source:** [architecture/onboarding-pairing.md](../architecture/onboarding-pairing.md) (suggested ticket 11, "Flows › In-app QR scanner", S-D1–S-D6), [design spec](../design/specs/onboarding-pairing.md) §4.6 (back face), §0 R2, R3, R4, R9. **Depends on:** [39] merged.
+**Source:** [architecture/onboarding-pairing.md](../architecture/onboarding-pairing.md) (suggested ticket 11, "Flows › In-app QR scanner", S-D1–S-D6), [design spec](../design/specs/onboarding-pairing.md) §4.6 (back face), §0 R2, R3, R4, R9. **Depends on:** [39] merged. AC9 and the scanner choice depend on the answer from [45]: Spike: VisionKit scanning at card size.
 
 There is no domain yet, so the system Camera can't be relied on to open the app from a QR. buttercup reads the QR itself. A camera button in the top-right corner of the "Your code" card flips the card in place (a 3D flip) to a live viewfinder; the first buttercup QR it sees stops the camera, flips the card back, fills the "Enter their code" field and opens "Pair with Sam?". A QR button on the viewfinder flips back.
 
 ## Summary
-Adds the flip to `PairCodeCard`, a `QRScannerView` around VisionKit's `DataScannerViewController` embedded in the card's back face, the back-face states (Simulator text, iOS prompt, denied, restricted, camera busy), and the camera-permission plumbing. The reuse work is `Camera.requestAccess()` extracted from `Camera.start(front:)`, `CameraBlockedView`'s `partnerName` parameter replaced by `hint`, and the `NSCameraUsageDescription` text. There is no fallback scanner: if the device check shows VisionKit can't read a QR at card size, switch to `AVCaptureMetadataOutput` (open item 11).
+Adds the flip to `PairCodeCard`, a `QRScannerView` around VisionKit's `DataScannerViewController` embedded in the card's back face, the back-face states (Simulator text, iOS prompt, denied, restricted, camera busy), and the camera-permission plumbing. The reuse work is `Camera.requestAccess()` extracted from `Camera.start(front:)`, `CameraBlockedView`'s `partnerName` parameter replaced by `hint`, and the `NSCameraUsageDescription` text. There is no fallback scanner: if the device check shows VisionKit can't read a QR at card size, switch to `AVCaptureMetadataOutput` (the question in [45]).
 
 ## Users
 - **Primary**: the person on the sofa holding up their phone to the other's Pair screen.
@@ -109,7 +109,7 @@ back face ── qrcode icon ──► flip to front (camera stops)
 - [ ] AC6: A valid scan stops the camera, flips back, fills the field with the dashed code, announces "Code found", then opens the confirm sheet only after the flip and the preview finish. A failed preview shows the error under the field instead, and flipping again rescans.
 - [ ] AC7: The camera is off on the front face, when the Pair screen disappears and when the app is in the background; it remounts on return with the card still on its back (checked on a device).
 - [ ] AC8: Photo capture in notes and the in-call camera still ask for and use permission correctly.
-- [ ] AC9: Device check: scanning a Pair-screen QR off a second iPhone at card size works at arm's length (record the result).
+- [ ] AC9: With the real scanner, scanning a Pair-screen QR off a second iPhone at card size works at arm's length, consistent with [45]'s answer (record the result).
 - [ ] AC10: Build check passes; the Simulator path (flip, text, flip back) is stepped through.
 
 ## Required Changes
@@ -122,12 +122,12 @@ back face ── qrcode icon ──► flip to front (camera stops)
 - **Closes known gaps**: none quoted yet.
 
 ## Open Questions
-- [ ] Open item 11 (blocks AC9 and decides whether the fallback is needed): does VisionKit, embedded at card size, read a Pair-screen QR off another iPhone's screen reliably? Needs two devices. If not, the fallback is `AVCaptureMetadataOutput` plus a reusable `PreviewLayer` from `CameraView.swift`. See [open-items.md](../open-items.md).
+- [ ] [45] (blocks AC9 and decides whether the fallback is needed): does VisionKit, embedded at card size, read a Pair-screen QR off another iPhone's screen reliably? Answered by the spike [45]. If not, the fallback is `AVCaptureMetadataOutput` plus a reusable `PreviewLayer` from `CameraView.swift`.
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| VisionKit reads a screen QR poorly (glare, brightness, small QR) | Medium | Scanning unusable; typing still works | QR is 200 pt with a quiet zone; open item 11; fallback scanner (S effort) |
+| VisionKit reads a screen QR poorly (glare, brightness, small QR) | Medium | Scanning unusable; typing still works | QR is 200 pt with a quiet zone; [45]; fallback scanner (S effort) |
 | `DataScannerViewController` inside a view that rotates in 3D | Medium | Visual glitch | Mount only after the flip to the back finishes; unmount before a flip to the front starts |
 
 ---
