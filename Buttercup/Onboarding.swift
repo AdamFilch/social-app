@@ -1,77 +1,85 @@
 import ButtercupKit
 import SwiftUI
 
-struct SignInView: View {
-    @Environment(SessionStore.self) private var session
-    @State private var email = ""
-    @State private var code = ""
-    @State private var codeSent = false
-    @State private var error: String?
-    @State private var busy = false
-
-    var body: some View {
-        Form {
-            if codeSent {
-                Section("Enter the code sent to \(email)") {
-                    TextField("123456", text: $code)
-                        .keyboardType(.numberPad)
-                        .textContentType(.oneTimeCode)
-                    Button("Sign in") { run { try await session.verify(email: email, code: code) } catch: { "That code didn't work." } }
-                        .disabled(code.count != 6 || busy)
-                    Button("Use a different email") { codeSent = false; code = ""; error = nil }
-                }
-            } else {
-                Section("Your email") {
-                    TextField("you@example.com", text: $email)
-                        .keyboardType(.emailAddress)
-                        .textContentType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Send code") {
-                        run { try await session.sendCode(to: email); codeSent = true } catch: { "Couldn't send the code. Try again." }
-                    }
-                    .disabled(!email.contains("@") || !email.contains(".") || busy)
-                }
-            }
-            if let error {
-                Text(error).foregroundStyle(Color("Danger"))
-            }
-        }
-        .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
-    }
-
-    private func run(_ action: @escaping () async throws -> Void, catch message: @escaping () -> String) {
-        busy = true
-        error = nil
-        Task {
-            do { try await action() } catch { self.error = message() }
-            busy = false
-        }
-    }
-}
-
 struct NameView: View {
     @Environment(SessionStore.self) private var session
     @State private var name = ""
+    @State private var tint = SessionStore.tints[0]
+    @State private var fromApple = false
+    @State private var saving = false
     @State private var error: String?
+    @FocusState private var focused: Bool
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        Form {
-            Section("What's your name?") {
-                TextField("Name", text: $name)
-                    .textContentType(.givenName)
-                Button("Continue") {
-                    Task {
-                        do { try await session.saveName(name.trimmingCharacters(in: .whitespacesAndNewlines)) } catch { self.error = "Couldn't save your name. Try again." }
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Your name").font(.largeTitle.weight(.heavy))
+                    Doodle(name: "doodle-squiggle", width: 110, height: 14)
+                    Text("This is what they'll see on calls and notes.").foregroundStyle(Color("TextSecondary"))
                 }
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                HStack(spacing: 12) {
+                    Avatar(name: trimmed, tint: tint, size: 56)
+                    TextField("Your name", text: $name)
+                        .font(.system(size: 17, weight: .semibold))
+                        .textContentType(.givenName)
+                        .submitLabel(.continue)
+                        .focused($focused)
+                        .onSubmit(save)
+                        .padding(.horizontal, 20)
+                        .frame(height: 52)
+                        .background(Color("Surface"), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color("Outline"), lineWidth: 2.5))
+                }
+                if fromApple {
+                    Text("From your Apple ID. Change it if you like.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color("TextSecondary"))
+                }
+                Text("Your colour").font(.headline)
+                ColourDots(colours: SessionStore.tints, selection: $tint, colour: { Color($0) }, name: { String($0.dropFirst("NotePaper".count)) })
+                    .padding(.horizontal, -16)
+                Button(action: save) {
+                    Group {
+                        if saving { ProgressView() } else { Text("Continue") }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PillButtonStyle(height: 56, sticker: true))
+                .disabled(trimmed.isEmpty || saving)
+                if let error {
+                    Label(error, systemImage: "exclamationmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(Color("Danger"))
+                }
             }
-            if let error {
-                Text(error).foregroundStyle(Color("Danger"))
+            .padding(20)
+        }
+        .scrollDismissesKeyboard(.never)
+        .background(Color("Background").ignoresSafeArea())
+        .onChange(of: name) { _, new in
+            if new.count > 30 { name = String(new.prefix(30)) }
+        }
+        .onAppear {
+            if let given = session.appleGivenName, !given.isEmpty {
+                name = String(given.prefix(30))
+                fromApple = true
             }
+            focused = true
         }
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
+    }
+
+    private func save() {
+        guard !trimmed.isEmpty, !saving else { return }
+        saving = true
+        error = nil
+        Task {
+            do { try await session.saveName(trimmed, tint: tint) } catch { self.error = "Couldn't save your name. Try again" }
+            saving = false
+        }
     }
 }
 

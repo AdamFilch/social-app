@@ -32,6 +32,7 @@ public final class SessionStore {
     public private(set) var partner: Profile?
     public private(set) var pairedAt: Date?
     public var inviteError: String?
+    public private(set) var appleGivenName: String?
     private var pendingInviteCode: String?
 
     public init() {
@@ -75,21 +76,26 @@ public final class SessionStore {
         }
     }
 
-    public func sendCode(to email: String) async throws {
-        try await client.auth.signInWithOTP(email: email)
-    }
-
-    public func verify(email: String, code: String) async throws {
-        try await client.auth.verifyOTP(email: email, token: code, type: .email)
+    public func signInWithApple(idToken: String, nonce: String, givenName: String?) async throws {
+        try await client.auth.signInWithIdToken(credentials: .init(provider: .apple, idToken: idToken, nonce: nonce))
+        appleGivenName = givenName
         await refresh()
     }
 
-    public func saveName(_ name: String) async throws {
+    #if DEBUG
+    public func signIn(email: String, password: String) async throws {
+        try await client.auth.signIn(email: email, password: password)
+        await refresh()
+    }
+    #endif
+
+    public func saveName(_ name: String, tint: String) async throws {
         guard let me else { return }
         try await client.from("profiles")
-            .update(["display_name": name, "time_zone": TimeZone.current.identifier])
+            .update(["display_name": name, "time_zone": TimeZone.current.identifier, "avatar_tint": tint])
             .eq("id", value: me.id)
             .execute()
+        appleGivenName = nil
         await refresh()
     }
 

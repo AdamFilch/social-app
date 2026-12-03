@@ -79,19 +79,19 @@ refresh() ─ new user ─► NameView ─ Continue ─► saveName + avatar_tin
 | `ButtercupKit/Sources/ButtercupKit/SessionStore.swift` | `signInWithApple`, `signIn`, remove OTP, keep `givenName` for the prefill |
 | `Buttercup/Onboarding.swift` | Remove `SignInView`; restyle `NameView` (a `SignInSheet.swift` file is fine) |
 | `Buttercup/ButtercupApp.swift` | `.signedOut` shows the interim screen |
-| `Buttercup/Buttercup.entitlements` | `com.apple.developer.applesignin` |
+| `Buttercup/Buttercup-Release.entitlements` | `com.apple.developer.applesignin`, Release only so Debug still signs with a free Apple ID |
 
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: Release builds show the Apple button (black in light, white in dark), the privacy line and Cancel, and contain no Debug box (`#if DEBUG`).
-- [ ] AC2: Debug builds show the dashed "Debug build only" box with the host and the six buttons in the stated order, each with its state; tapping one signs in and lands on the right screen (1A tabs, 3A Pair, a new user would see Name).
-- [ ] AC3: A non-cancel Apple error shows the Danger line and one `.error` haptic; cancel does nothing; the sheet can't be swiped away while busy.
-- [ ] AC4: The name screen prefills Apple's given name with the hint, or is empty with placeholder and no hint; the keyboard is up; Blue is preselected; the avatar preview follows name and colour; names stop at 30 characters.
-- [ ] AC5: Continue is disabled for a blank name and saves `display_name`, `time_zone` and `avatar_tint`; a failure shows the Danger line.
-- [ ] AC6: `sendCode` and `verify` no longer exist; no screen asks for an email code.
+- [x] AC1: Release builds show the Apple button (black in light, white in dark), the privacy line and Cancel, and contain no Debug box (`#if DEBUG`).
+- [x] AC2: Debug builds show the dashed "Debug build only" box with the host and the six buttons in the stated order, each with its state; tapping one signs in and lands on the right screen (1A tabs, 3A Pair, a new user would see Name).
+- [x] AC3: A non-cancel Apple error shows the Danger line and one `.error` haptic; cancel does nothing; the sheet can't be swiped away while busy.
+- [x] AC4: The name screen prefills Apple's given name with the hint, or is empty with placeholder and no hint; the keyboard is up; Blue is preselected; the avatar preview follows name and colour; names stop at 30 characters.
+- [x] AC5: Continue is disabled for a blank name and saves `display_name`, `time_zone` and `avatar_tint`; a failure shows the Danger line.
+- [x] AC6: `sendCode` and `verify` no longer exist; no screen asks for an email code.
 - [ ] AC7: A real Sign in with Apple sign-in works on a device against hosted (after the paid account exists).
-- [ ] AC8: Build check passes; the screens are stepped through on the Simulator with 1A, 3A, 3B and a new local email user.
+- [x] AC8: Build check passes; the screens are stepped through on the Simulator with 1A, 3A, 3B and a new local email user.
 
 ## Required Changes
 - **Store**: [File Reference](#file-reference), nonce hashing.
@@ -104,7 +104,7 @@ refresh() ─ new user ─► NameView ─ Continue ─► saveName + avatar_tin
 - **Closes known gaps**: none quoted yet.
 
 ## Open Questions
-- [ ] The paid Apple account (Arch D2) is needed for AC7 and for the Release path on a device. Everything else is checkable in the Simulator.
+- [ ] Tracked as open item 13 in [open-items](../open-items.md). The paid Apple account (Arch D2) is needed for AC7 and for the Release path on a device. Everything else is checkable in the Simulator.
 
 ---
-*Status: READY — ticket [36]*
+*Status: PARTIAL — waiting on the paid Apple Developer account (open item 13)*

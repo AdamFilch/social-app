@@ -55,7 +55,7 @@ struct ButtercupApp: App {
                     } actions: {
                         Button("Try again") { Task { await session.refresh() } }
                     }
-                case .signedOut: SignInView()
+                case .signedOut: SignedOutView()
                 case .needsName: NameView()
                 case .unpaired: PairView()
                 case .ready: ContentView()

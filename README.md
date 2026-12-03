@@ -28,7 +28,7 @@ A private iPhone app for two people: audio and video calls with face effects, a 
 
 2. Open `Buttercup.xcodeproj` in Xcode, pick the **Buttercup** scheme and an iPhone simulator, and press Run. Debug builds already point at your local backend.
 
-3. Sign in with `adam@example.com`. No real email is sent; open Mailpit at http://127.0.0.1:54324, open the newest message and type the 6-digit code into the app.
+3. In the sign-in sheet, tap **1A Adam** in the "Debug build only" box. Debug builds sign the test accounts in with one tap; Release builds only offer Sign in with Apple.
 
 Adam is already paired with a partner in the test data, so you land straight on the tabs.
 
@@ -36,22 +36,24 @@ To run it on your own phone instead, see [Running on your iPhone](#running-on-yo
 
 ## Test accounts
 
-| Email | What you'll see |
-| --- | --- |
-| `adam@example.com` | Paired with partner, goes straight to the tabs |
-| `partner@example.com` | Paired with adam, goes straight to the tabs |
-| `stranger@example.com` | Not paired, goes to the pair screen |
-| any other email | A new account: pick a name, then pair |
+| Button | Account | What you'll see |
+| --- | --- | --- |
+| 1A | Adam (`adam@example.com`) | Paired with 1B, goes straight to the tabs |
+| 1B | Partner (`partner@example.com`) | Paired with 1A, goes straight to the tabs |
+| 2A | Test 2A (`2a@example.com`) | Paired with 2B, goes straight to the tabs |
+| 2B | Test 2B (`2b@example.com`) | Paired with 2A, goes straight to the tabs |
+| 3A | Stranger (`stranger@example.com`) | Not paired, goes to the pair screen |
+| 3B | Test 3B (`3b@example.com`) | Not paired, goes to the pair screen |
 
-All the codes for every account show up in Mailpit.
+All six use the password `password`. Their ids start with `1111`, `2222`, `5555`, `6666`, `3333` and `7777`.
 
 ### Try pairing
 
 1. Run the app on two simulators (in Xcode, pick a second simulator and press Run again).
-2. Sign in on each with `stranger@example.com` and a new email (for example `you@example.com`).
+2. Tap **3A** on one and **3B** on the other.
 3. On one, copy the invite code from the pair screen. On the other, paste it under "Or paste their code" and tap **Pair**.
 
-Both move on to the tabs within a few seconds.
+Both move on to the tabs within a few seconds. Run `supabase db reset` to unpair them again.
 
 ### Try a call
 
@@ -69,7 +71,7 @@ supabase functions serve --env-file supabase/functions/.env
 Ringing is a row in the `calls` table that reaches the other phone over Realtime, so the person you call must have the app open. LiveKit only carries the audio and video; you answer in the app, not in LiveKit.
 
 1. Run the app on two simulators: in Xcode, pick a second simulator from the destination menu next to the scheme and press ⌘R. If Xcode asks whether to stop the first one, choose **Add**.
-2. Sign in on one as `partner@example.com` and on the other as `adam@example.com`.
+2. Tap **1B** on one and **1A** on the other.
 3. On partner's Calling tab, tap **Audio** or **Video**. Adam's simulator shows "Partner is calling"; tap **Answer**.
 
 Two simulators on one Mac can't both send audio and video reliably, so use them to check ringing, answering, hanging up and call history. To check the media itself, use a browser as the other side (below), or your iPhone (see [Testing with one iPhone and a simulator](#testing-with-one-iphone-and-a-simulator)).
@@ -79,7 +81,7 @@ Two simulators on one Mac can't both send audio and video reliably, so use them 
 The browser joins the call's LiveKit room in Adam's place.
 
 1. In Chrome, open https://meet.livekit.io and choose the **Custom** tab. Safari may block the connection to `ws://127.0.0.1`.
-2. On the simulator, sign in as `partner@example.com` and tap **Video**. It shows "Calling Adam…" and is already in the room.
+2. On the simulator, tap **1B** and then **Video**. It shows "Calling Adam…" and is already in the room.
 3. Get a token for that room:
 
    ```sh
@@ -137,7 +139,7 @@ Your phone can't reach `127.0.0.1` (on the phone, that address means the phone i
 
 8. **Allow local network access.** The first time the app runs, iOS asks to let buttercup find devices on your local network. Tap **Allow**. Without it the phone can't reach the Mac.
 
-9. **Sign in** as `adam@example.com`. The code arrives in Mailpit on the Mac at http://127.0.0.1:54324.
+9. **Sign in** by tapping **1A** in the sign-in sheet.
 
 With a free Apple ID, the app stops opening after 7 days. Press ⌘R again to reinstall it.
 
@@ -176,11 +178,11 @@ Your iPhone is one side and a simulator on your Mac is the other. Both talk to t
 
 4. **Run on both devices.** With the phone as the run destination, press ⌘R. Then pick an iPhone simulator and press ⌘R again. When Xcode asks whether to stop the app on the phone, choose **Add** so both stay running.
 
-5. **Sign in.** Sign in on the phone as `adam@example.com` and on the simulator as `partner@example.com`. The codes for both arrive in Mailpit on the Mac at http://127.0.0.1:54324.
+5. **Sign in.** Tap **1A** on the phone and **1B** on the simulator.
 
 6. **Make a call** from either device and answer it on the other. Keep the app open on both, because ringing only works while the app is open. The phone shows the simulator's test clip, and the simulator shows the phone's camera and plays its mic.
 
-To test pairing instead, sign in on one device as `stranger@example.com` and on the other with a new email, then follow [Try pairing](#try-pairing).
+To test pairing instead, tap **3A** on one device and **3B** on the other, then follow [Try pairing](#try-pairing).
 
 **If sign-in works but calls fail:** `LIVEKIT_URL` or the `--bind` flag is the likely cause. If macOS asks whether `livekit-server` can accept incoming connections, allow it.
 
@@ -221,7 +223,6 @@ If the first requests fail with 502 or 503, the functions server is still starti
 | API | http://127.0.0.1:54321 |
 | Postgres | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
 | Studio (database browser) | http://127.0.0.1:54323 |
-| Mailpit (sign-in codes) | http://127.0.0.1:54324 |
 | LiveKit | ws://127.0.0.1:7880 |
 
 Stop everything with `supabase stop`.

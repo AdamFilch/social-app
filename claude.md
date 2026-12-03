@@ -51,18 +51,20 @@ The **Debug** configuration points at the local stack (`SUPABASE_URL = http://12
 | Build check | `xcodebuild -project Buttercup.xcodeproj -scheme Buttercup -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17' build` |
 | Run | Open `Buttercup.xcodeproj`, pick the `Buttercup` scheme and an iPhone simulator, press Run |
 
-Sign-in uses an email code. Locally no mail is sent: open Mailpit at http://127.0.0.1:54324 and copy the 6-digit code.
+Release builds sign in with Apple only. Debug builds add six one-tap seed-user buttons to the sign-in sheet, which sign in with email and password `password` against the local stack. No email code is used anywhere.
 
-Seed users (all with password `password`; the app uses email codes, the tests use the password):
+| Button | Name | UUID prefix | State after sign-in |
+| --- | --- | --- | --- |
+| 1A | Adam (`adam@example.com`) | `1111` | Named and paired with 1B, lands on the tabs |
+| 1B | Partner (`partner@example.com`) | `2222` | Named and paired with 1A, lands on the tabs |
+| 2A | Test 2A (`2a@example.com`) | `5555` | Named and paired with 2B, lands on the tabs |
+| 2B | Test 2B (`2b@example.com`) | `6666` | Named and paired with 2A, lands on the tabs |
+| 3A | Stranger (`stranger@example.com`) | `3333` | Unpaired, lands on the pair screen |
+| 3B | Test 3B (`3b@example.com`) | `7777` | Unpaired, lands on the pair screen |
 
-| Email | State after sign-in |
-| --- | --- |
-| `adam@example.com` | Named and paired with partner, lands on the tabs |
-| `partner@example.com` | Named and paired with adam, lands on the tabs |
-| `stranger@example.com` | Unpaired, lands on the pair screen |
-| any new email | Fresh account, goes through name and pairing |
+To see the name screen, clear a seed user's name (`docker exec supabase_db_buttercup psql -U postgres -c "update profiles set display_name = '' where id = '33333333-3333-3333-3333-333333333333'"`) and sign in as that user. `supabase db reset` puts it back.
 
-To test pairing, run two simulators: one shows its invite code on the pair screen, the other pastes it into "Or paste their code". The pair screen polls every 5 seconds, so the first one moves on by itself.
+To test pairing, run two simulators and sign in as 3A on one and 3B on the other. One shows its invite code on the pair screen, the other pastes it into "Or paste their code". The pair screen polls every 5 seconds, so the first one moves on by itself.
 
 `127.0.0.1` only reaches the Mac from the Simulator. On a physical iPhone, copy `Config/Local.xcconfig.example` to the gitignored `Config/Local.xcconfig` with the Mac's LAN IP, and set `LIVEKIT_URL` in `supabase/functions/.env` to the same IP (see the README).
 
@@ -72,7 +74,7 @@ Check these first when the local app misbehaves:
 
 | Symptom | Usual cause | Fix |
 | --- | --- | --- |
-| Login code never shows in Mailpit, or the app hangs on the loading spinner on a phone | The Mac's IP changed (an iPhone hotspot hands out `172.20.10.x`, and it changes with the network) | `ipconfig getifaddr en0`, then update `SUPABASE_URL` in `Config/Local.xcconfig` and `LIVEKIT_URL` in `supabase/functions/.env`. Restart `supabase functions serve` |
+| A seed button does nothing, or the app hangs on the loading spinner on a phone | The Mac's IP changed (an iPhone hotspot hands out `172.20.10.x`, and it changes with the network) | `ipconfig getifaddr en0`, then update `SUPABASE_URL` in `Config/Local.xcconfig` and `LIVEKIT_URL` in `supabase/functions/.env`. Restart `supabase functions serve` |
 | `http://<LAN IP>:54321` won't load | Supabase is down, or the IP is stale | `supabase status`, then `supabase start`, then recheck the IP |
 | Call fails with "Couldn't reach …" | LiveKit not running, a stale `LIVEKIT_URL`, or `functions serve` started before the `.env` changed | Simulator only: `livekit-server --dev --node-ip 127.0.0.1`, no `--bind 0.0.0.0` (it stalls the second joiner about 37 s). Phone: use the LAN IP in `.env` and restart `functions serve` |
 | Two simulators on one Mac can't call each other | A known limitation | Use one simulator plus a phone, or a browser at https://meet.livekit.io (Chrome, Custom tab) |
