@@ -83,4 +83,4 @@ Release builds sign in with Apple only. This half sets up the server side: the A
 - [ ] Tracked as open item 13 in [open-items](../open-items.md). The paid Apple Developer account doesn't exist yet (Arch D2). AC2 and the hosted steps wait for it; everything else can be built now.
 
 ---
-*Status: PARTIAL — waiting on the paid Apple Developer account (open item 13)*
+*Status: PARTIAL — PR #34, waiting on the paid Apple Developer account (open item 13)*

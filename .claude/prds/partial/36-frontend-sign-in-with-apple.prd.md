@@ -107,4 +107,4 @@ refresh() ─ new user ─► NameView ─ Continue ─► saveName + avatar_tin
 - [ ] Tracked as open item 13 in [open-items](../open-items.md). The paid Apple account (Arch D2) is needed for AC7 and for the Release path on a device. Everything else is checkable in the Simulator.
 
 ---
-*Status: PARTIAL — waiting on the paid Apple Developer account (open item 13)*
+*Status: PARTIAL — PR #34, waiting on the paid Apple Developer account (open item 13)*
