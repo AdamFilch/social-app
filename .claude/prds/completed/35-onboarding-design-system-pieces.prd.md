@@ -66,12 +66,12 @@ Moves `Avatar` out of `Buttercup/Calling/CallingView.swift` into `Buttercup/Desi
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: `Avatar` lives in `DesignSystem/Avatar.swift`; `CallingView.swift` no longer defines it.
-- [ ] AC2: `Avatar(name:tint:size:)` shows the trimmed first letter on the tint, falls back to `NotePaperYellow` for a nil tint, and shows no letter for an empty name.
-- [ ] AC3: The initial is `#1E2A1A` in light and dark mode; border is 2 pt below 40 and 2.5 pt from 40 up.
-- [ ] AC4: `Doodle` renders `doodle-squiggle` at 110 × 14 without distortion, and existing flower doodles are unchanged.
-- [ ] AC5: `doodle-squiggle` exists with light and dark appearances. A SwiftUI preview shows it.
-- [ ] AC6: The build check passes and the Calling tab still shows its avatars.
+- [x] AC1: `Avatar` lives in `DesignSystem/Avatar.swift`; `CallingView.swift` no longer defines it.
+- [x] AC2: `Avatar(name:tint:size:)` shows the trimmed first letter on the tint, falls back to `NotePaperYellow` for a nil tint, and shows no letter for an empty name.
+- [x] AC3: The initial is `#1E2A1A` in light and dark mode; border is 2 pt below 40 and 2.5 pt from 40 up.
+- [x] AC4: `Doodle` renders `doodle-squiggle` at 110 × 14 without distortion, and existing flower doodles are unchanged.
+- [x] AC5: `doodle-squiggle` exists with light and dark appearances. A SwiftUI preview shows it.
+- [x] AC6: The build check passes and the Calling tab still shows its avatars.
 
 ## Required Changes
 - **Avatar**: [Behaviour](#behaviour), update the six call sites.
@@ -83,4 +83,4 @@ Moves `Avatar` out of `Buttercup/Calling/CallingView.swift` into `Buttercup/Desi
 - **Closes known gaps**: none.
 
 ---
-*Status: READY — ticket [35]*
+*Status: COMPLETED — PR #33*

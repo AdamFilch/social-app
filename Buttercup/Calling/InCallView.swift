@@ -445,7 +445,7 @@ struct Feed: View {
             Color("Background")
                 .overlay {
                     VStack(spacing: 14) {
-                        Avatar(profile: profile, size: avatar, outline: avatar >= 96 ? 2.5 : 2)
+                        Avatar(profile: profile, size: avatar)
                         if big {
                             VStack(spacing: 6) {
                                 Text(profile?.displayName ?? "")
