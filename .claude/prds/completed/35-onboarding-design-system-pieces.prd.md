@@ -83,4 +83,4 @@ Moves `Avatar` out of `Buttercup/Calling/CallingView.swift` into `Buttercup/Desi
 - **Closes known gaps**: none.
 
 ---
-*Status: READY — ticket [35]*
+*Status: COMPLETED — PR #33*
