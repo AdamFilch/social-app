@@ -66,7 +66,7 @@ struct CallingView: View {
         let pair = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Avatar(profile: session.partner, size: 56, outline: 2.5)
+                Avatar(profile: session.partner, size: 56)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name)
                         .font(.headline)
@@ -274,20 +274,5 @@ private extension View {
             .padding(.horizontal, 16)
             .background(RoundedRectangle(cornerRadius: 22).fill(Color("Surface")))
             .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color("Outline"), lineWidth: 2.5))
-    }
-}
-
-struct Avatar: View {
-    let profile: Profile?
-    var size: CGFloat = 64
-    var outline: CGFloat = 0
-
-    var body: some View {
-        Text(profile?.displayName.prefix(1).uppercased() ?? "")
-            .font(.system(size: size * 0.42, weight: .heavy))
-            .foregroundStyle(Color("OnAccent"))
-            .frame(width: size, height: size)
-            .background(Color(profile?.avatarTint ?? "NotePaperYellow"), in: .circle)
-            .overlay(Circle().strokeBorder(Color("Outline"), lineWidth: outline))
     }
 }
