@@ -78,7 +78,7 @@ public final class SessionStore {
     public func signInWithApple(idToken: String, nonce: String, givenName: String?) async throws {
         try await client.auth.signInWithIdToken(credentials: .init(provider: .apple, idToken: idToken, nonce: nonce))
         if let givenName, !givenName.isEmpty {
-            _ = try? await client.auth.update(user: .init(data: ["given_name": .string(givenName)]))
+            try await client.auth.update(user: .init(data: ["given_name": .string(givenName)]))
         }
         await refresh()
     }

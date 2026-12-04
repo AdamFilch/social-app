@@ -24,7 +24,7 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 2. If the profile can't be loaded right after signing in, the root shows "Couldn't connect" with "Try again".
 3. Name screen: name field (max 30 characters, prefilled from `given_name` with the hint "From your Apple ID. Change it if you like."), avatar preview, five colour dots with Blue preselected, "Continue". Saves `display_name`, `time_zone` and `avatar_tint` in one update.
 4. Pair screen: an invite is created on arrival; "Invite" opens the share sheet with `buttercup://invite/CODE` and "Pair with me on buttercup", and the code is shown as selectable text. The partner opens the link or pastes the code and taps "Pair", which calls `accept_invite`. The inviter's screen refreshes every 5 s and on becoming active, so it moves on once the partner accepts.
-5. Ready: if both partners picked the same colour, the later-created profile moves to the first NotePaper colour (Blue, Pink, Green, Lilac, Yellow) the partner isn't using; on a collision the later-created profile moves on next launch.
+5. Ready: if both partners have the same colour, the profile created later switches to the first NotePaper colour (Blue, Pink, Green, Lilac, Yellow) the partner isn't using. This runs on every refresh once paired.
 6. Sign out: Settings → Account "Sign out" (and the Pair screen) returns to the sign-in screen.
 
 **Rules:**

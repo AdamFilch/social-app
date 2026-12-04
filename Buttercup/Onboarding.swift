@@ -29,7 +29,7 @@ struct NameView: View {
                         .focused($focused)
                         .onSubmit(save)
                         .padding(.horizontal, 20)
-                        .frame(height: 52)
+                        .frame(minHeight: 52)
                         .background(Color("Surface"), in: Capsule())
                         .overlay(Capsule().strokeBorder(Color("Outline"), lineWidth: 2.5))
                 }

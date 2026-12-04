@@ -5,6 +5,7 @@ import SwiftUI
 
 struct SignedOutView: View {
     @State private var showSheet = true
+    @State private var givenName: String?
 
     var body: some View {
         ZStack {
@@ -12,7 +13,7 @@ struct SignedOutView: View {
             Button("Sign in") { showSheet = true }
                 .buttonStyle(PillButtonStyle())
         }
-        .sheet(isPresented: $showSheet) { SignInSheet() }
+        .sheet(isPresented: $showSheet) { SignInSheet(givenName: $givenName) }
     }
 }
 
@@ -25,7 +26,7 @@ struct SignInSheet: View {
     @State private var busy = false
     @State private var error: String?
     @State private var errorCount = 0
-    @State private var givenName: String?
+    @Binding var givenName: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
