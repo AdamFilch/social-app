@@ -32,7 +32,10 @@ public final class SessionStore {
     public private(set) var partner: Profile?
     public private(set) var pairedAt: Date?
     public var inviteError: String?
-    private var pendingInviteCode: String?
+    private var pendingInviteCode: String? {
+        get { UserDefaults.standard.string(forKey: "pendingInviteCode") }
+        set { UserDefaults.standard.set(newValue, forKey: "pendingInviteCode") }
+    }
 
     public init() {
         let info = Bundle.main.infoDictionary ?? [:]
@@ -43,6 +46,7 @@ public final class SessionStore {
     }
 
     public func refresh() async {
+        if state == .loading, client.auth.currentSession != nil { loadCache() }
         let user: User
         do {
             user = try await client.auth.session.user
@@ -157,15 +161,18 @@ public final class SessionStore {
             return
         }
         guard state == .loading || state == .offline else { return }
+        if !loadCache() { state = .offline }
+    }
+
+    @discardableResult
+    private func loadCache() -> Bool {
         guard let data = Self.defaults?.data(forKey: Self.savedKey),
-              let saved = try? JSONDecoder().decode(Saved.self, from: data) else {
-            state = .offline
-            return
-        }
+              let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return false }
         me = saved.me
         partner = saved.partner
         pairedAt = saved.pairedAt
         state = me?.displayName.isEmpty ?? true ? .needsName : partner == nil ? .unpaired : .ready
+        return true
     }
 
     private func pickTintIfNeeded() async {

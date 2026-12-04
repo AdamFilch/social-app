@@ -4,16 +4,12 @@ import CryptoKit
 import SwiftUI
 
 struct SignedOutView: View {
-    @State private var showSheet = true
+    @State private var showSheet = false
     @State private var givenName: String?
 
     var body: some View {
-        ZStack {
-            Color("Background").ignoresSafeArea()
-            Button("Sign in") { showSheet = true }
-                .buttonStyle(PillButtonStyle())
-        }
-        .sheet(isPresented: $showSheet) { SignInSheet(givenName: $givenName) }
+        WelcomeView { showSheet = true }
+            .sheet(isPresented: $showSheet) { SignInSheet(givenName: $givenName) }
     }
 }
 

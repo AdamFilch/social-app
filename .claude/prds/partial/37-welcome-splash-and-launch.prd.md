@@ -76,13 +76,13 @@ launch
 
 ## Acceptance Criteria
 - [ ] AC1: The launch screen and the splash look identical (Background + 96 pt flower) in light and dark; a spinner appears only after 1 s of loading.
-- [ ] AC2: A signed-in user with a cache lands on their cached screen with no splash.
+- [x] AC2: A signed-in user with a cache lands on their cached screen with no splash.
 - [ ] AC3: A signed-in user with no cache sees the splash; a network failure shows "Couldn't connect".
-- [ ] AC4: Signed out shows the flower, "buttercup", the line, "Get started" with the sticker and the footnote; "Get started" opens the sign-in sheet; Cancel returns to Welcome.
-- [ ] AC5: With the server disagreeing with the cache (e.g. user unpaired elsewhere), the screen corrects itself after the refresh.
+- [x] AC4: Signed out shows the flower, "buttercup", the line, "Get started" with the sticker and the footnote; "Get started" opens the sign-in sheet; Cancel returns to Welcome.
+- [x] AC5: With the server disagreeing with the cache (e.g. user unpaired elsewhere), the screen corrects itself after the refresh.
 - [ ] AC6: A pending invite code survives a kill and relaunch during sign-in.
 - [ ] AC7: The wordmark has the header VoiceOver trait and the flower is hidden from VoiceOver.
-- [ ] AC8: Build check passes; stepped through on the Simulator.
+- [x] AC8: Build check passes; stepped through on the Simulator.
 
 ## Required Changes
 - **Views and launch screen**: [Behaviour](#behaviour).
@@ -94,4 +94,20 @@ launch
 - **Closes known gaps**: none quoted yet.
 
 ---
-*Status: READY — ticket [37]*
+## Implementation Status
+| AC | Status | Evidence / notes |
+|---|---|---|
+| AC1 | ⚠️ unverified | Launch screen and 96 pt flower on Background seen in light; dark mode and the 1 s spinner not checked |
+| AC2 | ✅ done | Relaunch as 1A showed the cached Calling tab at 0.4 s, no splash |
+| AC3 | ⚠️ unverified | Splash with no cache and the offline failure not exercised |
+| AC4 | ✅ done | Welcome screenshot; Get started opens the sheet; Cancel returns |
+| AC5 | ✅ done | Cleared 1A's name in the DB; relaunch showed tabs, then the name screen after refresh |
+| AC6 | ⚠️ unverified | Stored in `UserDefaults.standard`; kill and relaunch during sign-in not run |
+| AC7 | ⚠️ unverified | `.accessibilityAddTraits(.isHeader)` on the wordmark, `Doodle` is `accessibilityHidden`; not checked with VoiceOver |
+| AC8 | ✅ done | `verify.sh` passed, stepped through on iPhone 17 Pro |
+
+### Needs attention
+- Check AC1 (dark, spinner), AC3, AC6 and AC7 by hand.
+- The launch screen uses a new `launch-flower` asset (the flower SVG at 96 pt) because `doodle-flower` is 40 pt and a launch image can't be scaled.
+
+*Status: PARTIAL — PR #PRNUM*
