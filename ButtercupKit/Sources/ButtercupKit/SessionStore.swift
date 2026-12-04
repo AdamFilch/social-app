@@ -75,22 +75,32 @@ public final class SessionStore {
         }
     }
 
-    public func sendCode(to email: String) async throws {
-        try await client.auth.signInWithOTP(email: email)
-    }
-
-    public func verify(email: String, code: String) async throws {
-        try await client.auth.verifyOTP(email: email, token: code, type: .email)
+    public func signInWithApple(idToken: String, nonce: String, givenName: String?) async throws {
+        try await client.auth.signInWithIdToken(credentials: .init(provider: .apple, idToken: idToken, nonce: nonce))
+        if let givenName, !givenName.isEmpty {
+            try await client.auth.update(user: .init(data: ["given_name": .string(givenName)]))
+        }
         await refresh()
     }
 
-    public func saveName(_ name: String) async throws {
+    #if DEBUG
+    public func signIn(email: String, password: String) async throws {
+        try await client.auth.signIn(email: email, password: password)
+        await refresh()
+    }
+    #endif
+
+    public func saveName(_ name: String, tint: String) async throws {
         guard let me else { return }
         try await client.from("profiles")
-            .update(["display_name": name, "time_zone": TimeZone.current.identifier])
+            .update(["display_name": name, "time_zone": TimeZone.current.identifier, "avatar_tint": tint])
             .eq("id", value: me.id)
             .execute()
         await refresh()
+    }
+
+    public var appleGivenName: String? {
+        client.auth.currentUser?.userMetadata["given_name"]?.stringValue
     }
 
     public func createInvite() async throws -> String {
@@ -142,6 +152,10 @@ public final class SessionStore {
     private static let defaults = UserDefaults(suiteName: Outbox.appGroup)
 
     private func restore() {
+        if state == .signedOut {
+            state = .offline
+            return
+        }
         guard state == .loading || state == .offline else { return }
         guard let data = Self.defaults?.data(forKey: Self.savedKey),
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else {

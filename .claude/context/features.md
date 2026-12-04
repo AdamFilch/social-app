@@ -17,18 +17,18 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 
 **Status:** Built
 
-**What it does:** Signs a person in with a six-digit email code, asks for their name, and pairs them with their partner. Once paired, the app opens on the Calling / Notes / Hobbies tab shell with the partner's name on the Calling tab.
+**What it does:** Signs a person in with Apple (Release) or a one-tap seed button (Debug), asks for their name and colour, and pairs them with their partner. Once paired, the app opens on the Calling / Notes / Hobbies tab shell with the partner's name on the Calling tab.
 
 **Flow:**
-1. Email screen: type an email, "Send code". Supabase emails a six-digit code (locally caught by Mailpit at `http://127.0.0.1:54324`).
-2. Code screen: type the code, "Sign in". A wrong or expired code shows "That code didn't work." and stays on the screen.
-3. Name screen: type a name, "Continue". Saves `profiles.display_name` and `profiles.time_zone` (from the phone).
+1. Sign-in sheet: "Sign in with Apple" sends a SHA-256 hashed nonce, then `signInWithIdToken`. A non-cancel error shows "Couldn't sign in with Apple. Try again" in Danger with the `.error` haptic; cancel does nothing. Apple's given name (sent only on first authorisation) is saved to the auth user's metadata as `given_name`. Debug builds add a dashed "Debug build only" box with six seed buttons (1A–3B, password `password`). Until [37] adds Welcome, the signed-out screen auto-presents the sheet and shows a plain "Sign in" button after Cancel.
+2. If the profile can't be loaded right after signing in, the root shows "Couldn't connect" with "Try again".
+3. Name screen: name field (max 30 characters, prefilled from `given_name` with the hint "From your Apple ID. Change it if you like."), avatar preview, five colour dots with Blue preselected, "Continue". Saves `display_name`, `time_zone` and `avatar_tint` in one update.
 4. Pair screen: an invite is created on arrival; "Invite" opens the share sheet with `buttercup://invite/CODE` and "Pair with me on buttercup", and the code is shown as selectable text. The partner opens the link or pastes the code and taps "Pair", which calls `accept_invite`. The inviter's screen refreshes every 5 s and on becoming active, so it moves on once the partner accepts.
-5. Ready: each phone sets its own `avatar_tint` to the first NotePaper colour (Blue, Pink, Green, Lilac, Yellow) the partner isn't using; on a collision the later-created profile moves on next launch.
-6. Sign out: Settings → Account "Sign out" (and the Pair screen) returns to the email screen.
+5. Ready: if both partners have the same colour, the profile created later switches to the first NotePaper colour (Blue, Pink, Green, Lilac, Yellow) the partner isn't using. This runs on every refresh once paired.
+6. Sign out: Settings → Account "Sign out" (and the Pair screen) returns to the sign-in screen.
 
 **Rules:**
-- State: no session → email; empty `display_name` → name; no partner profile visible → pair; otherwise the tab shell. The partner's `profiles` row is only readable once paired (RLS), so its presence decides paired vs unpaired.
+- State: no session → sign-in; empty `display_name` → name; no partner profile visible → pair; otherwise the tab shell. The partner's `profiles` row is only readable once paired (RLS), so its presence decides paired vs unpaired.
 - A `buttercup://invite/CODE` link opened while signed out or before the name is set is kept in memory and accepted once the app reaches the Pair screen. Links opened while already paired are ignored.
 - Invite errors: `invite_not_found` "That code isn't right.", `invite_expired` "That invite has expired. Ask for a new one.", `invite_used` "That invite was already used.", `cannot_pair_self` "That's your own invite.", `already_paired` "You're already paired."
 - Session is stored by `supabase-swift` in the Keychain (`kSecAttrAccessibleAfterFirstUnlock`) and survives relaunch.
@@ -36,10 +36,10 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 - Debug builds talk to local Supabase (`http://127.0.0.1:54321`); Release builds to the hosted project. Set by the `SUPABASE_URL` / `SUPABASE_ANON_KEY` build settings, read from `Info.plist`.
 - Failed actions play the `.error` haptic; nothing else has a haptic.
 
-**Code:** `ButtercupKit/Sources/ButtercupKit/SessionStore.swift` (client, `Profile`, `SessionStore`), `Buttercup/Onboarding.swift` (email/code, name, pair screens), `Buttercup/SettingsView.swift` (Account → Sign out), `Buttercup/ButtercupApp.swift` (root switch, "Couldn't connect", `onOpenURL`), `ButtercupKit/Sources/ButtercupKit/Outbox.swift` (`onOnline`), `Buttercup/ContentView.swift` (`CallingTab`), `Buttercup/Info.plist` (URL scheme, Supabase keys), `supabase/config.toml` + `supabase/templates/code.html` (email code template). Spec: [prds/completed/2-foundation-sign-in-pairing.prd.md](../prds/completed/2-foundation-sign-in-pairing.prd.md).
+**Code:** `ButtercupKit/Sources/ButtercupKit/SessionStore.swift` (client, `Profile`, `SessionStore`), `Buttercup/SignInSheet.swift` (sign-in sheet, Debug seed box), `Buttercup/Onboarding.swift` (name, pair screens), `Buttercup/Buttercup-Release.entitlements` (Sign in with Apple, Release only), `Buttercup/SettingsView.swift` (Account → Sign out), `Buttercup/ButtercupApp.swift` (root switch, "Couldn't connect", `onOpenURL`), `ButtercupKit/Sources/ButtercupKit/Outbox.swift` (`onOnline`), `Buttercup/ContentView.swift` (`CallingTab`), `Buttercup/Info.plist` (URL scheme, Supabase keys), `supabase/config.toml` (`[auth.external.apple]`). Spec: [prds/completed/2-foundation-sign-in-pairing.prd.md](../prds/completed/2-foundation-sign-in-pairing.prd.md), [prds/partial/36-frontend-sign-in-with-apple.prd.md](../prds/partial/36-frontend-sign-in-with-apple.prd.md).
 
 **Known gaps:**
-- Sign in with Apple is not built (needs a paid Apple Developer account).
+- Sign in with Apple is not enabled on hosted or checked on a device yet (needs a paid Apple Developer account, open item 13).
 - No unpairing.
 - Screens are plain SwiftUI, not yet restyled to the design system.
 
