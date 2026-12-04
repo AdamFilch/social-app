@@ -110,4 +110,4 @@ launch
 - Check AC1 (dark, spinner), AC3, AC6 and AC7 by hand.
 - The launch screen uses a new `launch-flower` asset (the flower SVG at 96 pt) because `doodle-flower` is 40 pt and a launch image can't be scaled.
 
-*Status: PARTIAL — PR #PRNUM*
+*Status: PARTIAL — PR #35*
