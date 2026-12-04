@@ -48,6 +48,9 @@ Adds `SessionStore.signInWithApple` and a Debug-only `signIn(email:password:)`, 
 | Spec §4.4 | Name field | Pill, 52 pt, max 30 characters (extra typing ignored), focused on appear, `.textContentType(.givenName)`, prefill from Apple's `fullName.givenName` with the hint "From your Apple ID. Change it if you like."; no hint and placeholder "Your name" when Apple sent none | Apple sends the name only on first authorisation | User (approved spec) |
 | Spec §4.4 | Save error | "Couldn't save your name. Try again" in Danger under Continue, `.error` haptic | | User (approved spec) |
 | Spec §3.2 | No back from Name | It is the first screen of a new account. Sign out is on the Pair screen's avatar ([38]) | | User (approved spec) |
+| A2 | Entitlement placement | `com.apple.developer.applesignin` in a Release-only `Buttercup-Release.entitlements`; Debug keeps `Buttercup.entitlements` | A free Apple ID can't sign the capability, so Debug must still run on a device. Merge back once the paid account exists (open item 13) | Claude — review accepted |
+| R1 | Apple given name storage | Saved to the auth user's metadata (`given_name`) after sign-in succeeds; the name screen prefills from it; the sheet keeps it across a failed retry | Apple sends it once; it must survive a failed sign-in and an app kill | User (review round) |
+| R3 | Profile load fails right after sign-in | Root shows "Couldn't connect / Try again" instead of staying on the sheet | No silent dead end | User (review round) |
 | A1 | Interim signed-out screen | Background + auto-presented sheet + a plain "Sign in" button, removed by [37] | The sheet needs somewhere to dismiss to before Welcome exists | Claude — straightforward |
 
 ## Behaviour
@@ -70,13 +73,13 @@ refresh() ─ new user ─► NameView ─ Continue ─► saveName + avatar_tin
 |---|---|
 | `sendCode` / `verify` removed | `SignInView` (replaced here) and any caller in `Buttercup/Onboarding.swift` |
 | `SignInView` replaced | `ButtercupApp.swift` `.signedOut` case |
-| Entitlement | Needs the paid account to run on a device; the Simulator Debug path works without |
+| Entitlement | Release only, so Release needs the paid account to sign; Debug runs on a device with a free Apple ID but its Apple button always fails |
 | `NameView` restyle | `saveName` callers; pending invite handling is unchanged |
 
 ## File Reference
 | File | Role |
 |---|---|
-| `ButtercupKit/Sources/ButtercupKit/SessionStore.swift` | `signInWithApple`, `signIn`, remove OTP, keep `givenName` for the prefill |
+| `ButtercupKit/Sources/ButtercupKit/SessionStore.swift` | `signInWithApple`, `signIn`, remove OTP, save `givenName` to user metadata for the prefill |
 | `Buttercup/Onboarding.swift` | Remove `SignInView`; restyle `NameView` (a `SignInSheet.swift` file is fine) |
 | `Buttercup/ButtercupApp.swift` | `.signedOut` shows the interim screen |
 | `Buttercup/Buttercup-Release.entitlements` | `com.apple.developer.applesignin`, Release only so Debug still signs with a free Apple ID |
@@ -91,7 +94,7 @@ refresh() ─ new user ─► NameView ─ Continue ─► saveName + avatar_tin
 - [x] AC5: Continue is disabled for a blank name and saves `display_name`, `time_zone` and `avatar_tint`; a failure shows the Danger line.
 - [x] AC6: `sendCode` and `verify` no longer exist; no screen asks for an email code.
 - [ ] AC7: A real Sign in with Apple sign-in works on a device against hosted (after the paid account exists).
-- [x] AC8: Build check passes; the screens are stepped through on the Simulator with 1A, 3A, 3B and a new local email user.
+- [x] AC8: Build check passes; the screens are stepped through on the Simulator with 1A, 3A, 3B, and 3A with its name cleared.
 
 ## Required Changes
 - **Store**: [File Reference](#file-reference), nonce hashing.

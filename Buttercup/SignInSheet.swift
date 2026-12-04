@@ -24,6 +24,8 @@ struct SignInSheet: View {
     @State private var nonce = ""
     @State private var busy = false
     @State private var error: String?
+    @State private var errorCount = 0
+    @State private var givenName: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -57,7 +59,11 @@ struct SignInSheet: View {
             }
             .font(.footnote)
             #if DEBUG
-            DebugSeedBox(busy: $busy)
+            DebugSeedBox(busy: busy) { email in
+                run("Couldn't sign in. Is the local stack running?") {
+                    try await session.signIn(email: email, password: "password")
+                }
+            }
             #endif
             Spacer(minLength: 0)
         }
@@ -67,7 +73,7 @@ struct SignInSheet: View {
         .presentationCornerRadius(28)
         .presentationBackground(Color("Surface"))
         .interactiveDismissDisabled(busy)
-        .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
+        .sensoryFeedback(.error, trigger: errorCount)
     }
 
     private var detent: PresentationDetent {
@@ -80,27 +86,35 @@ struct SignInSheet: View {
     }
 
     private func handle(_ result: Result<ASAuthorization, Error>) {
+        let message = "Couldn't sign in with Apple. Try again"
         switch result {
         case .failure(let failure):
             if (failure as? ASAuthorizationError)?.code == .canceled { return }
-            error = "Couldn't sign in with Apple. Try again"
+            fail(message)
         case .success(let authorization):
             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
                   let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else {
-                error = "Couldn't sign in with Apple. Try again"
-                return
+                return fail(message)
             }
-            busy = true
-            error = nil
-            Task {
-                do {
-                    try await session.signInWithApple(idToken: token, nonce: nonce, givenName: credential.fullName?.givenName)
-                } catch {
-                    self.error = "Couldn't sign in with Apple. Try again"
-                }
-                busy = false
+            givenName = credential.fullName?.givenName ?? givenName
+            run(message) {
+                try await session.signInWithApple(idToken: token, nonce: nonce, givenName: givenName)
             }
         }
+    }
+
+    private func run(_ message: String, _ action: @escaping () async throws -> Void) {
+        busy = true
+        error = nil
+        Task {
+            do { try await action() } catch { fail(message) }
+            busy = false
+        }
+    }
+
+    private func fail(_ message: String) {
+        error = message
+        errorCount += 1
     }
 
     private static func randomNonce() -> String {
@@ -110,9 +124,9 @@ struct SignInSheet: View {
 
 #if DEBUG
 private struct DebugSeedBox: View {
-    @Environment(SessionStore.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Binding var busy: Bool
+    let busy: Bool
+    let signIn: (String) -> Void
 
     private static let seeds = [
         ("1A", "Adam", "Paired with 1B", "adam@example.com"),
@@ -142,11 +156,7 @@ private struct DebugSeedBox: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 8) {
                 ForEach(Self.seeds, id: \.0) { label, name, state, email in
                     Button {
-                        busy = true
-                        Task {
-                            try? await session.signIn(email: email, password: "password")
-                            busy = false
-                        }
+                        signIn(email)
                     } label: {
                         HStack(spacing: 8) {
                             Text(label)

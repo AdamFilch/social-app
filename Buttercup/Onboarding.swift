@@ -23,7 +23,7 @@ struct NameView: View {
                 HStack(spacing: 12) {
                     Avatar(name: trimmed, tint: tint, size: 56)
                     TextField("Your name", text: $name)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.headline)
                         .textContentType(.givenName)
                         .submitLabel(.continue)
                         .focused($focused)
