@@ -5,17 +5,19 @@ struct SplashView: View {
 
     var body: some View {
         ZStack {
-            Color("Background").ignoresSafeArea()
+            Color("Background")
             Doodle(name: "doodle-flower", size: 96)
                 .overlay(alignment: .bottom) {
                     ProgressView()
                         .tint(Color("TextSecondary"))
                         .accessibilityLabel("Loading")
                         .opacity(showSpinner ? 1 : 0)
+                        .accessibilityHidden(!showSpinner)
                         .offset(y: 32 + 20)
                         .animation(.easeOut(duration: 0.15), value: showSpinner)
                 }
         }
+        .ignoresSafeArea()
         .task {
             try? await Task.sleep(for: .seconds(1))
             showSpinner = true
@@ -29,6 +31,7 @@ struct WelcomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Spacer()
             VStack(spacing: 16) {
                 Doodle(name: "doodle-flower", size: 96)
                 Text("buttercup")
@@ -39,8 +42,8 @@ struct WelcomeView: View {
                     .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 20)
-            .frame(maxHeight: .infinity)
-            .padding(.bottom, 80)
+            Spacer()
+            Spacer()
             VStack(spacing: 16) {
                 Button(action: onStart) {
                     Text("Get started").frame(maxWidth: .infinity)

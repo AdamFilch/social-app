@@ -34,7 +34,9 @@ public final class SessionStore {
     public var inviteError: String?
     private var pendingInviteCode: String? {
         get { UserDefaults.standard.string(forKey: "pendingInviteCode") }
-        set { UserDefaults.standard.set(newValue, forKey: "pendingInviteCode") }
+        set {
+            if let newValue { UserDefaults.standard.set(newValue, forKey: "pendingInviteCode") } else { UserDefaults.standard.removeObject(forKey: "pendingInviteCode") }
+        }
     }
 
     public init() {
@@ -43,10 +45,10 @@ public final class SessionStore {
             supabaseURL: URL(string: info["SUPABASE_URL"] as? String ?? "")!,
             supabaseKey: info["SUPABASE_ANON_KEY"] as? String ?? ""
         )
+        if client.auth.currentSession != nil { loadCache() }
     }
 
     public func refresh() async {
-        if state == .loading, client.auth.currentSession != nil { loadCache() }
         let user: User
         do {
             user = try await client.auth.session.user
@@ -74,6 +76,7 @@ public final class SessionStore {
                 await acceptInvite(code)
             }
         } else {
+            pendingInviteCode = nil
             state = .ready
             await pickTintIfNeeded()
         }
@@ -142,6 +145,7 @@ public final class SessionStore {
     }
 
     public func signOut() async {
+        pendingInviteCode = nil
         try? await client.auth.signOut()
         await refresh()
     }
