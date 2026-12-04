@@ -64,11 +64,11 @@ Release builds sign in with Apple only. This half sets up the server side: the A
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: `supabase start` still works with the Apple provider block, and `supabase status` is clean.
+- [x] AC1: `supabase start` still works with the Apple provider block, and `supabase status` is clean.
 - [ ] AC2: On hosted, an email sign-up or sign-in attempt is rejected; a Sign in with Apple token from a real device is accepted (checked once the paid account exists, using [36] Frontend).
-- [ ] AC3: `claude.md` and `README.md` no longer mention Mailpit codes or email-code sign-in, list the six seed users with their states and UUID prefixes `1111`, `2222`, `3333`, `5555`, `6666`, `7777`, and explain two-simulator pairing without a pasted email code.
-- [ ] AC4: No secret is committed (`git diff` shows the provider secret as an `env(...)` reference only).
-- [ ] AC5: `supabase db reset && supabase test db && supabase db lint` still pass.
+- [x] AC3: `claude.md` and `README.md` no longer mention Mailpit codes or email-code sign-in, list the six seed users with their states and UUID prefixes `1111`, `2222`, `3333`, `5555`, `6666`, `7777`, and explain two-simulator pairing without a pasted email code.
+- [x] AC4: No secret is committed (`git diff` shows the provider secret as an `env(...)` reference only).
+- [x] AC5: `supabase db reset && supabase test db && supabase db lint` still pass.
 
 ## Required Changes
 - **Config**: [A1](#decision-log).
@@ -80,7 +80,7 @@ Release builds sign in with Apple only. This half sets up the server side: the A
 - **Closes known gaps**: none quoted yet.
 
 ## Open Questions
-- [ ] The paid Apple Developer account doesn't exist yet (Arch D2). AC2 and the hosted steps wait for it; everything else can be built now.
+- [ ] Tracked as open item 13 in [open-items](../open-items.md). The paid Apple Developer account doesn't exist yet (Arch D2). AC2 and the hosted steps wait for it; everything else can be built now.
 
 ---
-*Status: READY — ticket [36]*
+*Status: PARTIAL — PR #34, waiting on the paid Apple Developer account (open item 13)*
