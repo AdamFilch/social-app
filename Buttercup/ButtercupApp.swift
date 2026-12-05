@@ -15,6 +15,9 @@ struct ButtercupApp: App {
 
     init() {
         assert(UIFont(name: "Noteworthy-Bold", size: 18) != nil)
+        #if DEBUG
+        InviteCode.selfCheck()
+        #endif
         let session = SessionStore()
         let calls = CallStore(session: session)
         let stickers = StickerLayer()
@@ -59,6 +62,14 @@ struct ButtercupApp: App {
                 case .needsName: NameView()
                 case .unpaired: PairView()
                 case .ready: ContentView()
+                }
+            }
+            .overlay {
+                if session.celebration != nil, session.state == .ready, let me = session.me, let partner = session.partner {
+                    PairedView(me: me, partner: partner, tints: session.shownTints(), restored: session.celebration?.restored ?? false) {
+                        session.celebration = nil
+                    }
+                    .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2)), removal: .opacity.animation(.easeInOut(duration: 0.3))))
                 }
             }
             .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
