@@ -28,12 +28,14 @@ struct ContentView: View {
     @Environment(CallStore.self) private var calls
     @Environment(NotesStore.self) private var notes
     @Environment(SoundsStore.self) private var sounds
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var notesChanged = 0
     @State private var soundsChanged = 0
     @State private var selection: AppTab = .calling
     @State private var toast: NoteSendResult?
     @State private var toastCount = 0
     @State private var openNotes: OpenNotes?
+    @State private var showsSettings = false
 
     var body: some View {
         TabView(selection: $selection) {
@@ -49,7 +51,7 @@ struct ContentView: View {
                             SoundsTab(soundsChanged: soundsChanged)
                         case .hobbies:
                             VStack {
-                                HStack {
+                                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())) {
                                     Text(tab.title)
                                         .font(.largeTitle.weight(.heavy))
                                         .foregroundStyle(Color("TextPrimary"))
@@ -81,6 +83,14 @@ struct ContentView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             TabBar(selection: $selection)
+        }
+        .environment(\.openSettings) { showsSettings = true }
+        .sheet(isPresented: $showsSettings) {
+            SettingsView(paired: session.state == .ready)
+                .presentationDetents([.medium, .large])
+        }
+        .onChange(of: calls.phase) { _, phase in
+            if phase == .incoming { showsSettings = false }
         }
         .accessibilityHidden(openNotes != nil)
         .overlay {
