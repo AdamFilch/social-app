@@ -2,7 +2,7 @@ import ButtercupKit
 import SwiftUI
 
 enum AppTab: CaseIterable {
-    case calling, notes, sounds, hobbies, settings
+    case calling, notes, sounds, hobbies
 
     var title: String {
         switch self {
@@ -10,7 +10,6 @@ enum AppTab: CaseIterable {
         case .notes: "Notes"
         case .sounds: "Sounds"
         case .hobbies: "Hobbies"
-        case .settings: "Settings"
         }
     }
 
@@ -20,7 +19,6 @@ enum AppTab: CaseIterable {
         case .notes: "note.text"
         case .sounds: "speaker.wave.2"
         case .hobbies: "star"
-        case .settings: "gearshape"
         }
     }
 }
@@ -50,9 +48,20 @@ struct ContentView: View {
                         case .sounds:
                             SoundsTab(soundsChanged: soundsChanged)
                         case .hobbies:
-                            Text(tab.title)
-                        case .settings:
-                            SettingsView()
+                            VStack {
+                                HStack {
+                                    Text(tab.title)
+                                        .font(.largeTitle.weight(.heavy))
+                                        .foregroundStyle(Color("TextPrimary"))
+                                        .accessibilityAddTraits(.isHeader)
+                                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                    SettingsAvatarButton()
+                                }
+                                Spacer()
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 4)
+                            .background(Color("Background"))
                         }
                     }
                     .toolbar(.hidden, for: .tabBar)

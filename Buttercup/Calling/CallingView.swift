@@ -59,6 +59,7 @@ struct CallingView: View {
             Text(Date.now, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color("TextSecondary"))
+            SettingsAvatarButton()
         }
     }
 

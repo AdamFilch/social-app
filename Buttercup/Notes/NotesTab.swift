@@ -31,7 +31,7 @@ struct NotesTab: View {
         let week = Self.weekStart(selectedDay)
         VStack(spacing: 0) {
             VStack(spacing: 20) {
-                let titleRow = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
+                let titleRow = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
                 titleRow {
                     Text("Notes")
                         .font(.largeTitle.weight(.heavy))
@@ -48,6 +48,7 @@ struct NotesTab: View {
                     }
                     .buttonStyle(PillButtonStyle(kind: .secondary, size: .small))
                     .accessibilityLabel(showsMonth ? "Show current week" : "Show month, \(selectedDay.formatted(.dateTime.month(.wide)))")
+                    SettingsAvatarButton()
                 }
                 Button {
                     isComposing = true
