@@ -17,6 +17,7 @@ struct SettingsAvatarButton: View {
         .accessibilityLabel("Settings, \(session.me?.displayName ?? "")")
         .sheet(isPresented: $showsSettings) {
             SettingsView(paired: session.state == .ready)
+                .presentationDetents([.medium, .large])
         }
     }
 }
