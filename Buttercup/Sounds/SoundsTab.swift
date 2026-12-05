@@ -14,7 +14,7 @@ struct SoundsTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                HStack {
+                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())) {
                     Text("Sounds")
                         .font(.largeTitle.weight(.heavy))
                         .foregroundStyle(Color("TextPrimary"))
