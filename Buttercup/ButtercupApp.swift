@@ -48,7 +48,7 @@ struct ButtercupApp: App {
         WindowGroup {
             Group {
                 switch session.state {
-                case .loading: ProgressView()
+                case .loading: SplashView()
                 case .offline:
                     ContentUnavailableView {
                         Label("Couldn't connect", systemImage: "wifi.slash")
