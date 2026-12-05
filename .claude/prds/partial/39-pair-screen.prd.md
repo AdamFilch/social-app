@@ -207,4 +207,4 @@ Card states: loading (final size, "···-···", "Getting your code…", butto
 - Check AC5, AC9 (VoiceOver), AC13 (stacked rows) and AC14 on a device or by hand; see open items 14 and 15.
 
 ---
-*Status: PARTIAL — PR #PRNUM*
+*Status: PARTIAL — PR #37*
