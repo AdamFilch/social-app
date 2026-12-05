@@ -64,7 +64,7 @@ public final class SessionStore {
         guard let profiles: [Profile] = try? await client.from("profiles").select().execute().value else { return restore() }
         me = profiles.first { $0.id == user.id }
         partner = profiles.first { $0.id != user.id }
-        let pairs: [[String: Date]]? = try? await client.from("pairs").select("created_at").execute().value
+        let pairs: [[String: Date]]? = try? await client.from("pairs").select("created_at").is("ended_at", value: nil).execute().value
         pairedAt = pairs?.first?["created_at"]
         Self.defaults?.set(try? JSONEncoder().encode(Saved(me: me, partner: partner, pairedAt: pairedAt)), forKey: Self.savedKey)
         if me?.displayName.isEmpty ?? true {
