@@ -6,6 +6,7 @@ struct InviteCodeField: View {
     let onComplete: (String) -> Void
     @Environment(SessionStore.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var skipPreview: String?
 
     private var error: String? { session.inviteError }
 
@@ -48,12 +49,16 @@ struct InviteCodeField: View {
         }
         .animation(.easeOut(duration: 0.15), value: error)
         .onChange(of: text) { old, new in
-            let raw = String(new.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.uppercased().prefix(6))
+            let raw = normalize(new)
             let formatted = raw.count > 3 ? "\(raw.prefix(3))-\(raw.dropFirst(3))" : raw
             if formatted != new { text = formatted }
             if formatted != old {
                 session.inviteError = nil
-                if raw.count == 6, old.filter(\.isLetterOrNumber).count < 6 { onComplete(raw) }
+                if formatted == skipPreview {
+                    skipPreview = nil
+                } else if raw.count == 6, normalize(old).count < 6 {
+                    onComplete(raw)
+                }
             }
         }
         .onChange(of: session.prefill, initial: true) { _, new in
@@ -68,10 +73,15 @@ struct InviteCodeField: View {
     }
 
     private func enter(_ display: String) {
-        if text == display { onComplete(display) } else { text = display }
+        if text != display {
+            skipPreview = display
+            text = display
+        }
+        onComplete(display)
     }
-}
 
-private extension Character {
-    var isLetterOrNumber: Bool { isLetter || isNumber }
+    private func normalize(_ input: String) -> String {
+        if let code = InviteCode.parse(input) { return code }
+        return String(input.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.uppercased().prefix(6))
+    }
 }

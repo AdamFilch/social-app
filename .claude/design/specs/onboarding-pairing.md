@@ -295,7 +295,7 @@ The card is the `PairCodeCard` component (§5). Card styling: Surface, 2.5 pt Ou
 - "Enter their code" (headline), then a row: the field (pill, 52 tall, Surface, 2.5 pt Outline, 22 pt heavy monospaced, letter-spaced 0.06 em) and the system `PasteButton` (44 pt, its own system style, label "Paste", `doc.on.clipboard`), 10 pt apart.
 - **Placeholder:** "ABC-234" in TextSecondary at 70%. The mockup's "ABC-123" contains a 1, which codes never use (P1).
 - **Typing:** `.textInputAutocapitalization(.characters)`, `.autocorrectionDisabled()`, `.keyboardType(.asciiCapable)`, `.textContentType(.oneTimeCode)` off (no SMS suggestions). Characters are upper-cased, the dash is inserted after the 3rd, and input stops at 6 characters. On the 6th character, `preview()` runs by itself (no button). Return also runs it.
-- **Paste:** `PasteButton(payloadType: String.self)` runs `InviteCode.parse` on the pasted text. Valid: fills the field and runs `preview()`. Invalid: the parse error below.
+- **Paste:** `PasteButton(payloadType: String.self)` runs `InviteCode.parse` on the pasted text. The text may be the whole share message: `parse` pulls out a `buttercup://invite/...` link or a `XXX-XXX` token from the surrounding words. Valid: fills the field and runs `preview()`. Invalid: the parse error below.
 - **While previewing:** a small spinner replaces the field's trailing padding; the field stays editable.
 - **Errors (M10):** shown under the field, 8 pt in, with `exclamationmark.circle` and the text in Danger (subheadline bold). The field's outline turns Danger. The field never clears itself. Any edit clears the error and the outline. The `.error` haptic plays once per error.
 

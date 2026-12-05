@@ -72,6 +72,8 @@ public final class SessionStore {
     public var linkWhilePaired = false
     public private(set) var previewing = false
     public private(set) var accepting = false
+    private var restoredHint: Bool?
+    private var unpairedSince = Date()
     private var pendingInviteCode: String? {
         get { UserDefaults.standard.string(forKey: "pendingInviteCode") }
         set {
@@ -89,6 +91,7 @@ public final class SessionStore {
     }
 
     public func refresh() async {
+        let was = state
         let user: User
         do {
             user = try await client.auth.session.user
@@ -110,6 +113,7 @@ public final class SessionStore {
         if me?.displayName.isEmpty ?? true {
             state = .needsName
         } else if partner == nil {
+            if state != .unpaired { unpairedSince = .now }
             state = .unpaired
             if let code = pendingInviteCode {
                 pendingInviteCode = nil
@@ -117,8 +121,13 @@ public final class SessionStore {
             }
         } else {
             pendingInviteCode = nil
+            pendingPreview = nil
+            inviteError = nil
+            if was == .unpaired, celebration == nil {
+                celebration = PairCelebration(restored: restoredHint ?? ((pairedAt ?? .now) < unpairedSince))
+            }
             state = .ready
-            await pickTintIfNeeded()
+            Task { await pickTintIfNeeded() }
         }
     }
 
@@ -207,7 +216,7 @@ public final class SessionStore {
             reply = try await client.rpc("accept_invite", params: ["p_code": code]).execute().value
         } catch {
             pendingPreview = nil
-            inviteError = "Couldn't pair. Check your connection and try again"
+            inviteError = "Couldn't check that code. Check your connection and try again"
             return
         }
         pendingPreview = nil
@@ -215,14 +224,9 @@ public final class SessionStore {
             await fail(error)
             return
         }
-        celebration = PairCelebration(restored: reply.restored ?? false)
+        restoredHint = reply.restored
         await refresh()
-    }
-
-    public func partnerPaired(since appeared: Date) async {
-        celebration = PairCelebration(restored: false)
-        await refresh()
-        celebration?.restored = (pairedAt ?? .now) < appeared
+        restoredHint = nil
     }
 
     public func shownTints() -> (me: String?, partner: String?) {
@@ -237,10 +241,7 @@ public final class SessionStore {
     private func fail(_ error: String) async {
         if error == "already_paired" {
             await refresh()
-            if state == .ready {
-                celebration = PairCelebration(restored: false)
-                return
-            }
+            if state == .ready { return }
         }
         inviteError = switch error {
         case "invite_not_found": "No invite with that code. Check it and try again"
@@ -257,6 +258,8 @@ public final class SessionStore {
         pendingInviteCode = nil
         pendingPreview = nil
         celebration = nil
+        inviteError = nil
+        prefill = nil
         try? await client.auth.signOut()
         await refresh()
     }
@@ -287,6 +290,7 @@ public final class SessionStore {
         partner = saved.partner
         pairedAt = saved.pairedAt
         state = me?.displayName.isEmpty ?? true ? .needsName : partner == nil ? .unpaired : .ready
+        if state == .unpaired { unpairedSince = .now }
         return true
     }
 

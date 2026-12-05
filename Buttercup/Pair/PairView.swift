@@ -10,7 +10,6 @@ struct PairView: View {
     @State private var newCodeBusy = false
     @State private var newCodeFailed = false
     @State private var now = Date()
-    @State private var appeared = Date()
     @State private var code = ""
     @State private var showsSettings = false
 
@@ -76,9 +75,9 @@ struct PairView: View {
     }
 
     private func tick() async {
-        guard !session.accepting, session.celebration == nil else { return }
+        guard !session.accepting else { return }
         if await session.isPaired() == true {
-            await session.partnerPaired(since: appeared)
+            await session.refresh()
             return
         }
         if invite.map({ $0.expiresAt.timeIntervalSinceNow < 300 }) ?? true {

@@ -160,7 +160,7 @@ Card states: loading (final size, "···-···", "Getting your code…", butto
 - [x] AC10: Re-pairing the same two people within 7 days shows "Adam and Sam, back together. Your notes and calls are back." on both phones.
 - [x] AC11: A `buttercup://invite/CODE` link opens the confirm sheet when unpaired, is remembered across sign-in and the name screen, and shows dialog 15 when paired ("Open Settings" opens [38]'s sheet).
 - [x] AC12: `InviteCodeTests` (or the `#if DEBUG` self-check) pass for all accepted and rejected examples above.
-- [ ] AC13: At accessibility Dynamic Type sizes the expiry row and field row stack and the code stays on one line on iPhone 11.
+- [x] AC13: At accessibility Dynamic Type sizes the expiry row and field row stack and the code stays on one line on iPhone 11.
 - [ ] AC14: Manual checks on an iOS 18 device, results recorded only: does the system Camera offer to open the QR, and is the shared link tappable in Messages?
 - [x] AC15: Build check passes; stepped through on the Simulator.
 
@@ -192,19 +192,19 @@ Card states: loading (final size, "···-···", "Getting your code…", butto
 | AC3 | ✅ done | Share text built in `PairCodeCard`; Copy code via context menu and a11y action (share sheet itself not opened) |
 | AC4 | ✅ done | New code tapped on 3A: code changed (QTN-Q4G to 4ZK-RBE); the 4 s failure line not triggered |
 | AC5 | ⚠️ unverified | Implemented; offline not simulated |
-| AC6 | ✅ done | Typing, dash and 6th-character preview observed on 3B; Paste button present, not exercised |
+| AC6 | ✅ done | Typing, dash and 6th-character preview on 3B; Paste of the whole share message over an existing full code previewed, and pasting the same code again reopened the sheet |
 | AC7 | ✅ done | Observed "No invite with that code..." and "That's your own code..." and clearing on edit; other copy is in `SessionStore.fail`; the haptic was not felt |
 | AC8 | ✅ done | Sheet with Sam's avatar, code line, Pair, Cancel; Cancel kept the code |
-| AC9 | ⚠️ unverified | 3A and 3B both showed "You're paired!" with identical tints after a forced collision and moved to Calling after 3 s; the accept came from SQL (and once from the UI on 3B); VoiceOver wait unverified |
+| AC9 | ⚠️ unverified | After review fixes, a normal pair (3B pastes the whole share message into the field, taps Pair) showed "You're paired!" on both phones, same tints, then Calling. Earlier: 3A and 3B both showed "You're paired!" with identical tints after a forced collision and moved to Calling after 3 s; the accept came from SQL (and once from the UI on 3B); VoiceOver wait unverified |
 | AC10 | ✅ done | "Stranger and Casey, back together..." on both phones |
 | AC11 | ✅ done | Link remembered across sign-out and sign-in then the sheet opened; dialog 15 and "Open Settings" when paired; the name-screen case shares the same path, not run |
 | AC12 | ✅ done | `InviteCode.selfCheck()` runs at Debug launch without asserting; the test target hung (open item 12) |
-| AC13 | ⚠️ unverified | At accessibility XXXL the avatar drops below the title and the code stays on one line (iPhone 17 Pro, 402 pt); the stacked rows were not seen, and iPhone 11 not used |
+| AC13 | ✅ done | At accessibility-large on iPhone 17 Pro the avatar drops below the title, the expiry row and field row stack and the code stays on one line (not run on iPhone 11) |
 | AC14 | ⚠️ unverified | Needs an iOS 18 device (open item 14) |
 | AC15 | ✅ done | `xcodebuild` build succeeded; stepped through on two simulators |
 
 ### Needs attention
-- Check AC5, AC9 (VoiceOver), AC13 (stacked rows) and AC14 on a device or by hand; see open items 14 and 15.
+- Check AC5, AC9 (VoiceOver) and AC14 on a device or by hand; see open items 14 and 15.
 
 ---
 *Status: PARTIAL — PR #37*
