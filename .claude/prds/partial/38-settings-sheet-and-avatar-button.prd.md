@@ -92,7 +92,7 @@ Sections for this ticket: Appearance (existing segmented System / Light / Dark);
 - **Closes known gaps**: none quoted yet.
 
 ---
-*Status: PARTIAL — PR #PRNUM*
+*Status: PARTIAL — PR #36*
 
 ## Implementation Status
 | AC | Status | Evidence / notes |
