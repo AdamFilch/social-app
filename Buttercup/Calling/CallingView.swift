@@ -28,7 +28,7 @@ struct CallingView: View {
                     recentCalls(history)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 24)
         }
