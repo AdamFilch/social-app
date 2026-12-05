@@ -17,7 +17,7 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 
 **Status:** Built
 
-**What it does:** Signs a person in with Apple (Release) or a one-tap seed button (Debug), asks for their name and colour, and pairs them with their partner. Once paired, the app opens on the Calling / Notes / Hobbies tab shell with the partner's name on the Calling tab.
+**What it does:** Signs a person in with Apple (Release) or a one-tap seed button (Debug), asks for their name and colour, and pairs them with their partner. Once paired, the app opens on the four-tab shell (Calling, Notes, Sounds, Hobbies) with the partner's name on the Calling tab; your avatar on each tab opens Settings.
 
 **Flow:**
 1. Sign-in sheet: "Sign in with Apple" sends a SHA-256 hashed nonce, then `signInWithIdToken`. A non-cancel error shows "Couldn't sign in with Apple. Try again" in Danger with the `.error` haptic; cancel does nothing. Apple's given name (sent only on first authorisation) is saved to the auth user's metadata as `given_name`. Debug builds add a dashed "Debug build only" box with six seed buttons (1A–3B, password `password`).
@@ -26,22 +26,24 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 4. Name screen: name field (max 30 characters, prefilled from `given_name` with the hint "From your Apple ID. Change it if you like."), avatar preview, five colour dots with Blue preselected, "Continue". Saves `display_name`, `time_zone` and `avatar_tint` in one update.
 5. Pair screen: an invite is created on arrival; "Invite" opens the share sheet with `buttercup://invite/CODE` and "Pair with me on buttercup", and the code is shown as selectable text. The partner opens the link or pastes the code and taps "Pair", which calls `accept_invite`. The inviter's screen refreshes every 5 s and on becoming active, so it moves on once the partner accepts.
 6. Ready: if both partners have the same colour, the profile created later switches to the first NotePaper colour (Blue, Pink, Green, Lilac, Yellow) the partner isn't using. This runs on every refresh once paired.
-7. Sign out: Settings → Account "Sign out" (and the Pair screen) returns to the sign-in screen.
+7. Settings ([38]): every tab's title row ends with your avatar (36 pt in your tint, 2 pt Outline, 44 × 44 hit, VoiceOver "Settings, {name}"; on Notes 8 pt after the month toggle). Tapping it opens Settings as a half-height sheet over the tab (`.medium`, draggable to `.large`), presented by `ContentView` through the `openSettings` environment action: a system `Form` in a `NavigationStack`, inline "Settings" title, "Done" trailing. Sections: Appearance (System / Light / Dark) and Account: "Paired with {name}" with a secondary "Since {d MMM}" from `pairedAt` (year added when not this year), shown only when paired, then "Sign out". Done, a tap on the dimmed tab above it or a swipe down returns to the tab unchanged. An incoming call closes Settings so the incoming sheet can show. At accessibility text sizes the avatar drops below the title.
+8. Sign out: Settings → Account "Sign out" (and the Pair screen) returns to the sign-in screen.
 
 **Rules:**
 - State: no session → sign-in; empty `display_name` → name; no partner profile visible → pair; otherwise the tab shell. The partner's `profiles` row is only readable once paired (RLS), so its presence decides paired vs unpaired.
 - A `buttercup://invite/CODE` link opened while signed out or before the name is set is kept in `UserDefaults.standard` (so it survives iOS killing the app during sign-in) and accepted once the app reaches the Pair screen. Links opened while already paired are ignored.
 - Invite errors: `invite_not_found` "That code isn't right.", `invite_expired` "That invite has expired. Ask for a new one.", `invite_used` "That invite was already used.", `cannot_pair_self` "That's your own invite.", `already_paired` "You're already paired."
 - Session is stored by `supabase-swift` in the Keychain (`kSecAttrAccessibleAfterFirstUnlock`) and survives relaunch.
-- Offline launch: after each successful `refresh()`, `me`, `partner` and `pairedAt` are saved as JSON under `session` in the App Group `UserDefaults` (`group.com.adamfilchoir.buttercup`). Sign-in shows only when no session is stored (or the server rejects it); a launch with a stored session shows the saved copy at once (tabs, name or pair) and `refresh()` corrects it in the background; if the server disagrees, the screen changes. With a stored session but no saved copy, the root shows "Couldn't connect" with a "Try again" button. It retries on becoming active and when `NWPathMonitor` reports a connection. Sign out clears the saved copy.
+- `pairedAt` is the active pair's `created_at` (`ended_at is null`). Offline launch: after each successful `refresh()`, `me`, `partner` and `pairedAt` are saved as JSON under `session` in the App Group `UserDefaults` (`group.com.adamfilchoir.buttercup`). Sign-in shows only when no session is stored (or the server rejects it); a launch with a stored session shows the saved copy at once (tabs, name or pair) and `refresh()` corrects it in the background; if the server disagrees, the screen changes. With a stored session but no saved copy, the root shows "Couldn't connect" with a "Try again" button. It retries on becoming active and when `NWPathMonitor` reports a connection. Sign out clears the saved copy.
 - Debug builds talk to local Supabase (`http://127.0.0.1:54321`); Release builds to the hosted project. Set by the `SUPABASE_URL` / `SUPABASE_ANON_KEY` build settings, read from `Info.plist`.
 - Failed actions play the `.error` haptic; nothing else has a haptic.
 
-**Code:** `ButtercupKit/Sources/ButtercupKit/SessionStore.swift` (client, `Profile`, `SessionStore`), `Buttercup/SignInSheet.swift` (sign-in sheet, Debug seed box), `Buttercup/Onboarding.swift` (name, pair screens), `Buttercup/WelcomeView.swift` (Welcome, splash), `Buttercup/Buttercup-Release.entitlements` (Sign in with Apple, Release only), `Buttercup/SettingsView.swift` (Account → Sign out), `Buttercup/ButtercupApp.swift` (root switch, "Couldn't connect", `onOpenURL`), `ButtercupKit/Sources/ButtercupKit/Outbox.swift` (`onOnline`), `Buttercup/ContentView.swift` (`CallingTab`), `Buttercup/Info.plist` (URL scheme, Supabase keys, `UILaunchScreen`), `supabase/config.toml` (`[auth.external.apple]`). Spec: [prds/completed/2-foundation-sign-in-pairing.prd.md](../prds/completed/2-foundation-sign-in-pairing.prd.md), [prds/partial/36-frontend-sign-in-with-apple.prd.md](../prds/partial/36-frontend-sign-in-with-apple.prd.md).
+**Code:** `ButtercupKit/Sources/ButtercupKit/SessionStore.swift` (client, `Profile`, `SessionStore`), `Buttercup/SignInSheet.swift` (sign-in sheet, Debug seed box), `Buttercup/Onboarding.swift` (name, pair screens), `Buttercup/WelcomeView.swift` (Welcome, splash), `Buttercup/Buttercup-Release.entitlements` (Sign in with Apple, Release only), `Buttercup/SettingsView.swift` (Settings sheet, `paired`), `Buttercup/DesignSystem/SettingsAvatarButton.swift` (avatar button, `openSettings` environment action), `Buttercup/ButtercupApp.swift` (root switch, "Couldn't connect", `onOpenURL`), `ButtercupKit/Sources/ButtercupKit/Outbox.swift` (`onOnline`), `Buttercup/ContentView.swift` (`AppTab`, tab bar, Hobbies title row, Settings sheet), `Buttercup/Info.plist` (URL scheme, Supabase keys, `UILaunchScreen`), `supabase/config.toml` (`[auth.external.apple]`). Spec: [prds/completed/2-foundation-sign-in-pairing.prd.md](../prds/completed/2-foundation-sign-in-pairing.prd.md), [prds/partial/36-frontend-sign-in-with-apple.prd.md](../prds/partial/36-frontend-sign-in-with-apple.prd.md), [prds/completed/38-settings-sheet-and-avatar-button.prd.md](../prds/completed/38-settings-sheet-and-avatar-button.prd.md).
 
 **Known gaps:**
 - Sign in with Apple is not enabled on hosted or checked on a device yet (needs a paid Apple Developer account, open item 13).
 - No unpairing.
+- The avatar isn't on the Pair screen yet ([39]); Leave pair and Delete account aren't in Settings yet ([41], [32]).
 - Screens are plain SwiftUI, not yet restyled to the design system.
 
 ---
@@ -172,7 +174,7 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 
 ## 4. Sounds
 
-**Status:** Built (partial): the backend and the Sounds tab with playback ([22]); the tab bar still has Settings as a fifth tab, and playing with the silent switch on is unchecked on a device. Recording, editing and in-call sounds ([23]–[27]) aren't built.
+**Status:** Built (partial): the backend and the Sounds tab with playback ([22]); playing with the silent switch on is unchecked on a device. Recording, editing and in-call sounds ([23]–[27]) aren't built.
 
 **What it does:** Keeps one shared soundboard per pair. A sound is a short clip (up to 10 s) with a title and an optional emoji. Both partners can play, rename, re-emoji, trim, reorder and delete every sound in the pair's library.
 
@@ -199,7 +201,6 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 
 **Known gaps:**
 - Recording, editing, reordering and in-call sounds are tickets [23]–[27]; "+ Record" does nothing yet.
-- [22] AC1: the tab bar has five tabs (Settings is kept last), not the four the spec asks for.
 - [22] AC3 unverified: playing with the silent switch on has only been checked in code (`.playback`), not on a device.
 - Orphan files (a row deleted but the file removal failed) aren't cleaned up.
 - Two inserts at the same moment can get the same `position`; the next `reorder_sounds` renumbers.

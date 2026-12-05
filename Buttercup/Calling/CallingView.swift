@@ -28,7 +28,7 @@ struct CallingView: View {
                     recentCalls(history)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 24)
         }
@@ -59,6 +59,7 @@ struct CallingView: View {
             Text(Date.now, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color("TextSecondary"))
+            SettingsAvatarButton()
         }
     }
 
