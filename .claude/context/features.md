@@ -6,7 +6,7 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 
 | # | Feature | Status |
 |---|---|---|
-| 1 | [Accounts and pairing](#1-accounts-and-pairing) | Built (partial) |
+| 1 | [Accounts and pairing](#1-accounts-and-pairing) | Built |
 | 2 | [Calls](#2-calls) | Built (partial) |
 | 3 | [Notes](#3-notes) | Built (partial) |
 | 4 | [Sounds](#4-sounds) | Built (partial) |
@@ -15,7 +15,7 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 
 ## 1. Accounts and pairing
 
-**Status:** Built (partial): the Settings sheet ([38]) is built and checked on the Simulator except closing it with a scrim tap.
+**Status:** Built
 
 **What it does:** Signs a person in with Apple (Release) or a one-tap seed button (Debug), asks for their name and colour, and pairs them with their partner. Once paired, the app opens on the four-tab shell (Calling, Notes, Sounds, Hobbies) with the partner's name on the Calling tab; your avatar on each tab opens Settings.
 
@@ -26,7 +26,7 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 4. Name screen: name field (max 30 characters, prefilled from `given_name` with the hint "From your Apple ID. Change it if you like."), avatar preview, five colour dots with Blue preselected, "Continue". Saves `display_name`, `time_zone` and `avatar_tint` in one update.
 5. Pair screen: an invite is created on arrival; "Invite" opens the share sheet with `buttercup://invite/CODE` and "Pair with me on buttercup", and the code is shown as selectable text. The partner opens the link or pastes the code and taps "Pair", which calls `accept_invite`. The inviter's screen refreshes every 5 s and on becoming active, so it moves on once the partner accepts.
 6. Ready: if both partners have the same colour, the profile created later switches to the first NotePaper colour (Blue, Pink, Green, Lilac, Yellow) the partner isn't using. This runs on every refresh once paired.
-7. Settings ([38]): every tab's title row ends with your avatar (36 pt in your tint, 2 pt Outline, 44 × 44 hit, VoiceOver "Settings, {name}"; on Notes 8 pt after the month toggle). Tapping it opens Settings as a sheet over the tab: a system `Form` in a `NavigationStack`, inline "Settings" title, "Done" trailing. Sections: Appearance (System / Light / Dark) and Account: "Paired with {name}" with a secondary "Since {d MMM}" from `pairedAt` (year added when not this year), shown only when paired, then "Sign out". Done or a swipe down returns to the tab unchanged.
+7. Settings ([38]): every tab's title row ends with your avatar (36 pt in your tint, 2 pt Outline, 44 × 44 hit, VoiceOver "Settings, {name}"; on Notes 8 pt after the month toggle). Tapping it opens Settings as a half-height sheet over the tab (`.medium`, draggable to `.large`): a system `Form` in a `NavigationStack`, inline "Settings" title, "Done" trailing. Sections: Appearance (System / Light / Dark) and Account: "Paired with {name}" with a secondary "Since {d MMM}" from `pairedAt` (year added when not this year), shown only when paired, then "Sign out". Done, a tap on the dimmed tab above it or a swipe down returns to the tab unchanged.
 8. Sign out: Settings → Account "Sign out" (and the Pair screen) returns to the sign-in screen.
 
 **Rules:**
@@ -38,12 +38,11 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 - Debug builds talk to local Supabase (`http://127.0.0.1:54321`); Release builds to the hosted project. Set by the `SUPABASE_URL` / `SUPABASE_ANON_KEY` build settings, read from `Info.plist`.
 - Failed actions play the `.error` haptic; nothing else has a haptic.
 
-**Code:** `ButtercupKit/Sources/ButtercupKit/SessionStore.swift` (client, `Profile`, `SessionStore`), `Buttercup/SignInSheet.swift` (sign-in sheet, Debug seed box), `Buttercup/Onboarding.swift` (name, pair screens), `Buttercup/WelcomeView.swift` (Welcome, splash), `Buttercup/Buttercup-Release.entitlements` (Sign in with Apple, Release only), `Buttercup/SettingsView.swift` (Settings sheet, `paired`), `Buttercup/DesignSystem/SettingsAvatarButton.swift` (avatar button, presents the sheet), `Buttercup/ButtercupApp.swift` (root switch, "Couldn't connect", `onOpenURL`), `ButtercupKit/Sources/ButtercupKit/Outbox.swift` (`onOnline`), `Buttercup/ContentView.swift` (`AppTab`, tab bar, Hobbies title row), `Buttercup/Info.plist` (URL scheme, Supabase keys, `UILaunchScreen`), `supabase/config.toml` (`[auth.external.apple]`). Spec: [prds/completed/2-foundation-sign-in-pairing.prd.md](../prds/completed/2-foundation-sign-in-pairing.prd.md), [prds/partial/36-frontend-sign-in-with-apple.prd.md](../prds/partial/36-frontend-sign-in-with-apple.prd.md), [prds/partial/38-settings-sheet-and-avatar-button.prd.md](../prds/partial/38-settings-sheet-and-avatar-button.prd.md).
+**Code:** `ButtercupKit/Sources/ButtercupKit/SessionStore.swift` (client, `Profile`, `SessionStore`), `Buttercup/SignInSheet.swift` (sign-in sheet, Debug seed box), `Buttercup/Onboarding.swift` (name, pair screens), `Buttercup/WelcomeView.swift` (Welcome, splash), `Buttercup/Buttercup-Release.entitlements` (Sign in with Apple, Release only), `Buttercup/SettingsView.swift` (Settings sheet, `paired`), `Buttercup/DesignSystem/SettingsAvatarButton.swift` (avatar button, presents the sheet), `Buttercup/ButtercupApp.swift` (root switch, "Couldn't connect", `onOpenURL`), `ButtercupKit/Sources/ButtercupKit/Outbox.swift` (`onOnline`), `Buttercup/ContentView.swift` (`AppTab`, tab bar, Hobbies title row), `Buttercup/Info.plist` (URL scheme, Supabase keys, `UILaunchScreen`), `supabase/config.toml` (`[auth.external.apple]`). Spec: [prds/completed/2-foundation-sign-in-pairing.prd.md](../prds/completed/2-foundation-sign-in-pairing.prd.md), [prds/partial/36-frontend-sign-in-with-apple.prd.md](../prds/partial/36-frontend-sign-in-with-apple.prd.md), [prds/completed/38-settings-sheet-and-avatar-button.prd.md](../prds/completed/38-settings-sheet-and-avatar-button.prd.md).
 
 **Known gaps:**
 - Sign in with Apple is not enabled on hosted or checked on a device yet (needs a paid Apple Developer account, open item 13).
 - No unpairing.
-- [38] AC3 unverified: a scrim tap doesn't close the full-height Settings sheet (no tappable scrim at the large detent).
 - The avatar isn't on the Pair screen yet ([39]); Leave pair and Delete account aren't in Settings yet ([41], [32]).
 - Screens are plain SwiftUI, not yet restyled to the design system.
 

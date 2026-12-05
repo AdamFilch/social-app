@@ -47,6 +47,7 @@ Removes `AppTab.settings` and its `SettingsView()` case from `Buttercup/ContentV
 | Spec §4.11 | Unpaired Settings | Same sheet without the "Paired with" row. Sign out stays | | User (approved spec) |
 | A1 | `pairedAt` source | The pair's `created_at` from `refresh()`, exposed on `SessionStore` | Spec P5 already names `pairedAt` | Claude — straightforward |
 | A2 | Delete account row | Not added here; [32] owns the row, its footers and the R6 dialog text | Don't duplicate [32]'s scope | Claude — straightforward |
+| D1 | How a scrim tap closes the Settings sheet | Add `.presentationDetents([.medium, .large])`. The sheet opens at half height, a tap on the dimmed tab above it closes the sheet, and it can be dragged to full height | Meets AC3 and the spec as written; the content is short | User |
 
 ## Behaviour
 ```
@@ -76,7 +77,7 @@ Sections for this ticket: Appearance (existing segmented System / Light / Dark);
 ## Acceptance Criteria
 - [x] AC1: The tab bar has four tabs (Calling, Notes, Sounds, Hobbies); `AppTab.settings` no longer exists.
 - [x] AC2: Each tab shows the avatar button (36 visible, 44 hit, your tint) trailing in its title row; on Notes it follows the month toggle with an 8 pt gap.
-- [ ] AC3: Tapping it opens Settings as a sheet with Done; the tab stays underneath and is unchanged after Done, swipe down or a scrim tap.
+- [x] AC3: Tapping it opens Settings as a sheet with Done; the tab stays underneath and is unchanged after Done, swipe down or a scrim tap.
 - [x] AC4: Its VoiceOver label is "Settings, Adam" (the signed-in user's name).
 - [x] AC5: Paired Settings shows Appearance, "Paired with Sam · Since {date}" (year only if not this year) and Sign out. Appearance still works.
 - [x] AC6: Sign out from the sheet returns to the signed-out screen and resets as before.
@@ -92,18 +93,4 @@ Sections for this ticket: Appearance (existing segmented System / Light / Dark);
 - **Closes known gaps**: none quoted yet.
 
 ---
-*Status: PARTIAL — PR #36*
-
-## Implementation Status
-| AC | Status | Evidence / notes |
-|---|---|---|
-| AC1 | ✅ done | `AppTab` is `calling, notes, sounds, hobbies`; Simulator tab bar shows Calling, Notes, Sounds, Hobbies |
-| AC2 | ✅ done | `SettingsAvatarButton` (Avatar 36, 2 pt Outline, 44 × 44 frame, `me.avatarTint`) seen trailing on all four title rows; Notes uses `HStackLayout(spacing: 8)` after the month toggle |
-| AC3 | ⚠️ unverified | Done and swipe down close the sheet and the tab is unchanged (Calling, Notes). A tap on the dimmed strip above the full-height sheet does nothing: a large-detent system sheet has no tap-to-dismiss scrim |
-| AC4 | ✅ done | Accessibility tree shows the button as "Settings, Adam" for 1A |
-| AC5 | ✅ done | Sheet shows Appearance, "Paired with Partner" + "Since 21 Oct"; with the pair backdated it read "Since 3 Nov 2025". Dark switched the app and sheet to dark |
-| AC6 | ✅ done | Sign out from the sheet returned to Welcome; signing in again as 1A landed on Calling |
-| AC7 | ✅ done | `verify.sh` passed (pgTAP 162, lint clean, app build); stepped through on iPhone 17 Pro as 1A |
-
-### Needs attention
-- Decide how a scrim tap should close Settings: give the sheet a medium detent (`.presentationDetents([.medium, .large])`) so the dimmed area above it is tappable, or drop "scrim tap" from AC3 for this full-height sheet.
+*Status: COMPLETED — PR #36*
