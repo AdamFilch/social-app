@@ -48,6 +48,11 @@ Removes `AppTab.settings` and its `SettingsView()` case from `Buttercup/ContentV
 | A1 | `pairedAt` source | The pair's `created_at` from `refresh()`, exposed on `SessionStore` | Spec P5 already names `pairedAt` | Claude — straightforward |
 | A2 | Delete account row | Not added here; [32] owns the row, its footers and the R6 dialog text | Don't duplicate [32]'s scope | Claude — straightforward |
 | D1 | How a scrim tap closes the Settings sheet | Add `.presentationDetents([.medium, .large])`. The sheet opens at half height, a tap on the dimmed tab above it closes the sheet, and it can be dragged to full height | Meets AC3 and the spec as written; the content is short | User |
+| D2 | Incoming call while the Settings sheet is open (review F1) | Move the Settings open/closed state up to `ContentView` and present Settings from there. When `calls.phase` becomes `.incoming`, Settings closes and the incoming sheet takes over. `SettingsAvatarButton` takes an action rather than owning the sheet | It's a reliable fix, and [39] needs the state moved up anyway | User |
+| D3 | Notes "8 pt apart" | Keep it as is (measured to the 44 pt tap area) | Spec gaps are measured between frames | User |
+| D4 | Calling side padding (16 pt) | Change it to 20 pt to match the other tabs | The avatar lines up at the same spot on every tab | User |
+| D5 | `pairedAt` reads ended pairs | Add `.is("ended_at", value: nil)` to the `pairs` query | Without it, someone who re-paired can see the old pair's date | Claude — straightforward |
+| D6 | Sounds and Hobbies title rows | Use the same `typeSize.isAccessibilitySize ? VStackLayout : HStackLayout` switch that Calling and Notes use | Follows the existing pattern | Claude — straightforward |
 
 ## Behaviour
 ```
