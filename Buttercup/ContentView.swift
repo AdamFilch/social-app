@@ -84,6 +84,21 @@ struct ContentView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             TabBar(selection: $selection)
         }
+        .overlay {
+            @Bindable var session = session
+            DialogCard(isPresented: $session.linkWhilePaired) {
+                Text("You're paired with \(session.partner?.displayName ?? "")").font(.title3.weight(.heavy))
+                Text("Leave the pair in Settings first.")
+                HStack(spacing: 12) {
+                    Button("Not now") { session.linkWhilePaired = false }
+                    Button("Open Settings") {
+                        session.linkWhilePaired = false
+                        showsSettings = true
+                    }
+                }
+                .buttonStyle(PillButtonStyle(kind: .secondary, height: 52))
+            }
+        }
         .environment(\.openSettings) { showsSettings = true }
         .sheet(isPresented: $showsSettings) {
             SettingsView(paired: session.state == .ready)
