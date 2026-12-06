@@ -46,6 +46,7 @@ public final class Outbox {
     @ObservationIgnored private var flushing = false
     @ObservationIgnored private var again = false
     @ObservationIgnored private var notPaired = false
+    @ObservationIgnored private var generation = 0
 
     public init(client: SupabaseClient, container: ModelContainer) {
         self.client = client
@@ -76,23 +77,28 @@ public final class Outbox {
         }
         flushing = true
         notPaired = false
+        let started = generation
         repeat {
             again = false
             let actions = (try? context.fetch(FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
-            for action in actions where action.modelContext != nil {
+            for action in actions {
+                guard started == generation else { break }
                 action.attempts += 1
                 do {
                     try await perform(action)
+                    guard started == generation else { break }
                     context.delete(action)
                 } catch {}
+                guard started == generation else { break }
                 try? context.save()
             }
-        } while again
+        } while again && started == generation
         flushing = false
         if notPaired { onNotPaired?() }
     }
 
     public func reset() {
+        generation += 1
         try? context.delete(model: OutboxAction.self)
         try? context.delete(model: Note.self)
         try? context.save()

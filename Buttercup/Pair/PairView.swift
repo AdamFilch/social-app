@@ -36,8 +36,8 @@ struct PairView: View {
                 Text("Show them your code, or enter theirs.")
                     .foregroundStyle(Color("TextSecondary"))
                 if let ended = session.endedPartner {
-                    EndedPairBanner(partner: ended) {
-                        withAnimation(.easeOut(duration: 0.15)) { session.endedPartner = nil }
+                    EndedPairBanner(partner: ended, tint: session.endedTint) {
+                        withAnimation(.easeOut(duration: 0.15)) { session.dismissEnded() }
                     }
                     .transition(.opacity)
                 }

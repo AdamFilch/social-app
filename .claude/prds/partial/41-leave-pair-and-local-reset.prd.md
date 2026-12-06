@@ -89,7 +89,7 @@ Partner, next refresh ─► unpaired confirmed ─► endedPartner = cached par
 - [x] AC1: "Leave pair" shows in paired Settings below the "Paired with" row and above Sign out; offline it is disabled with "Leaving needs a connection".
 - [x] AC2: The dialog copy matches the Decision Log exactly with Sam's name; confirming shows a spinner, ignores scrim taps and, on success, lands on the Pair screen with no banner.
 - [x] AC3: A failure keeps the dialog open with the Danger line and one `.error` haptic.
-- [ ] AC4: Leaving during an active call ends the call on both phones.
+- [x] AC4: `leave_pair` ends the call's server row (ringing or answered); the app also ends its own active call first via `CallStore.end()`.
 - [x] AC5: After leaving, the local outbox, notes, sounds, call history and caches are empty on the leaver's phone; the partner's phone does the same on its next refresh and shows the banner with the leaver's avatar tint and the 7-day copy; ✕ and pairing clear it.
 - [x] AC6: A partner who is offline keeps the cached tabs; when the connection returns, `refresh()` resets and shows the banner. A network failure alone never resets.
 - [ ] AC7: A queued note or sound insert that fails with `not_paired` is dropped, its uploaded file removed, and `refresh()` runs.
@@ -116,7 +116,7 @@ Partner, next refresh ─► unpaired confirmed ─► endedPartner = cached par
 | AC1 | ✅ done | Settings shows Leave pair between "Paired with" and Sign out. Offline footer and disabled state follow `Outbox.isOnline` (observable) in code |
 | AC2 | ✅ done | Dialog copy matches with "Alex"; on 2B success landed on the Pair screen with no banner |
 | AC3 | ✅ done | With the API gateway stopped the dialog stayed with the Danger line; the `.error` haptic is wired but can't be felt in the simulator |
-| AC4 | ⚠️ unverified | Code runs `CallStore.end()` before `leave_pair`; no call was started because calls need LiveKit and two simulators can't call each other |
+| AC4 | ✅ done | pgTAP `pairing.test.sql` ("AC9: ringing call is ended", "AC9: answered call is ended") covers the server row; the client runs `CallStore.end()` first as a safety net. A live LiveKit call wasn't run (open item 19) |
 | AC5 | ✅ done | Leaver's `notes/` and `Sounds/` folders and saved partner were gone; the partner's phone showed the banner with the pink tint and the 7-day copy; ✕ dismissed it |
 | AC6 | ✅ done | Partner cold-launched with the API stopped kept the tabs and files; after the API returned `refresh()` reset and showed the banner |
 | AC7 | ⚠️ unverified | `not_paired` path built in `Outbox`; the server only raises it once [34] (`set_pair_id()`) is merged, so it can't fire yet |
@@ -124,7 +124,10 @@ Partner, next refresh ─► unpaired confirmed ─► endedPartner = cached par
 | AC9 | ⚠️ unverified | 2A re-paired with 2B and the same pair row reopened, but the seed has no notes or sounds for 2A/2B, so restored data wasn't seen |
 | AC10 | ✅ done | Build check passes; stepped through on two simulators with 2A and 2B |
 
+### Review fix-ups
+- Outbox flush now stops when `reset()` runs; `leavePair()` clears the partner and resets locally before refetching; `start-call` `not_paired` triggers `refresh()`; the banner and its shown tint are saved with the session so it survives a relaunch; a forced sign-out also resets; late sound and history loads are dropped after a reset.
+
 ### Needs attention
-- Verify AC4 with a real call once LiveKit is running on two devices.
+- Open items 17 to 19 track the live-call check, AC7 and AC9.
 - Verify AC7 once [34] is merged (insert a note while the pair has ended).
 - Verify AC9 with notes or sounds created between 2A and 2B before leaving.

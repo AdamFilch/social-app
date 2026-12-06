@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var confirmsLeave = false
     @State private var leaving = false
     @State private var leaveFailed = false
+    @State private var leaveName = ""
 
     var body: some View {
         NavigationStack {
@@ -32,7 +33,11 @@ struct SettingsView: View {
                         }
                     }
                     if paired {
-                        Button("Leave pair", role: .destructive) { confirmsLeave = true }
+                        Button("Leave pair", role: .destructive) {
+                            leaveFailed = false
+                            leaveName = session.partner?.displayName ?? ""
+                            confirmsLeave = true
+                        }
                             .disabled(!notes.outbox.isOnline)
                     }
                     Button("Sign out", role: .destructive) { Task { await session.signOut() } }
@@ -44,9 +49,8 @@ struct SettingsView: View {
             }
             .overlay {
                 DialogCard(isPresented: Binding(get: { confirmsLeave }, set: { if !leaving { confirmsLeave = $0 } })) {
-                    let name = session.partner?.displayName ?? "them"
-                    Text("Leave your pair with \(name)?").font(.title3.weight(.heavy))
-                    Text("You'll both lose access to your notes, sounds and calls. Pair with \(name) again within 7 days to get them back.")
+                    Text("Leave your pair with \(leaveName)?").font(.title3.weight(.heavy))
+                    Text("You'll both lose access to your notes, sounds and calls. Pair with \(leaveName) again within 7 days to get them back.")
                     if leaveFailed {
                         Text("Couldn't leave. Check your connection and try again")
                             .font(.subheadline)
@@ -70,6 +74,7 @@ struct SettingsView: View {
                 }
             }
             .sensoryFeedback(.error, trigger: leaveFailed) { _, new in new }
+            .interactiveDismissDisabled(leaving)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

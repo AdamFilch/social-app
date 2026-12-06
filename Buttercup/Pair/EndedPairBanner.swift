@@ -3,6 +3,7 @@ import SwiftUI
 
 struct EndedPairBanner: View {
     let partner: Profile
+    let tint: String?
     let onDismiss: () -> Void
 
     private var message: String {
@@ -11,7 +12,7 @@ struct EndedPairBanner: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Avatar(profile: partner, size: 40)
+            Avatar(name: partner.displayName, tint: tint, size: 40)
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(partner.displayName) ended your pair").font(.headline)
                 Text(message).font(.subheadline).foregroundStyle(Color("TextSecondary"))
