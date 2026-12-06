@@ -36,6 +36,11 @@ public final class SoundsStore {
         cached = (try? Data(contentsOf: Self.listURL)).flatMap { try? JSONDecoder().decode([SoundRecord].self, from: $0) }
     }
 
+    public func reset() {
+        cached = nil
+        try? FileManager.default.removeItem(at: Self.directory)
+    }
+
     public func sounds() async throws -> [SoundRecord] {
         let rows: [SoundRecord] = try await client.from("sounds")
             .select("id, sender_id, title, emoji, audio_path, duration_ms, trim_start_ms, trim_end_ms, position")

@@ -70,9 +70,12 @@ public final class SessionStore {
     public var prefill: String?
     public var celebration: PairCelebration?
     public var linkWhilePaired = false
+    public var endedPartner: Profile?
+    public var onPairEnded: (() async -> Void)?
     public private(set) var previewing = false
     public private(set) var accepting = false
     private var restoredHint: Bool?
+    private var leaving = false
     private var unpairedSince = Date()
     private var pendingInviteCode: String? {
         get { UserDefaults.standard.string(forKey: "pendingInviteCode") }
@@ -105,11 +108,16 @@ public final class SessionStore {
             return
         }
         guard let profiles: [Profile] = try? await client.from("profiles").select().execute().value else { return restore() }
+        let previousPartner = partner
         me = profiles.first { $0.id == user.id }
         partner = profiles.first { $0.id != user.id }
         let pairs: [[String: Date]]? = try? await client.from("pairs").select("created_at").is("ended_at", value: nil).execute().value
         pairedAt = pairs?.first?["created_at"]
         Self.defaults?.set(try? JSONEncoder().encode(Saved(me: me, partner: partner, pairedAt: pairedAt)), forKey: Self.savedKey)
+        if let previousPartner, partner == nil {
+            endedPartner = leaving ? nil : previousPartner
+            await onPairEnded?()
+        }
         if me?.displayName.isEmpty ?? true {
             state = .needsName
         } else if partner == nil {
@@ -123,6 +131,7 @@ public final class SessionStore {
             pendingInviteCode = nil
             pendingPreview = nil
             inviteError = nil
+            endedPartner = nil
             if was == .unpaired, celebration == nil {
                 celebration = PairCelebration(restored: restoredHint ?? ((pairedAt ?? .now) < unpairedSince))
             }
@@ -254,13 +263,22 @@ public final class SessionStore {
         }
     }
 
+    public func leavePair() async throws {
+        leaving = true
+        defer { leaving = false }
+        try await client.rpc("leave_pair").execute()
+        await refresh()
+    }
+
     public func signOut() async {
+        endedPartner = nil
         pendingInviteCode = nil
         pendingPreview = nil
         celebration = nil
         inviteError = nil
         prefill = nil
         try? await client.auth.signOut()
+        await onPairEnded?()
         await refresh()
     }
 

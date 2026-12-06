@@ -39,6 +39,11 @@ public final class CallStore: NSObject {
         self.session = session
     }
 
+    public func reset() {
+        leave()
+        history = nil
+    }
+
     public func listen() async {
         guard !listening else { return }
         listening = true

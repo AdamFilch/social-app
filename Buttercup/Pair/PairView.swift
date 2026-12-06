@@ -35,6 +35,12 @@ struct PairView: View {
                 }
                 Text("Show them your code, or enter theirs.")
                     .foregroundStyle(Color("TextSecondary"))
+                if let ended = session.endedPartner {
+                    EndedPairBanner(partner: ended) {
+                        withAnimation(.easeOut(duration: 0.15)) { session.endedPartner = nil }
+                    }
+                    .transition(.opacity)
+                }
                 PairCodeCard(invite: invite, phase: phase, now: now, newCodeBusy: newCodeBusy, newCodeFailed: newCodeFailed, onNewCode: newCode, onRetry: { Task { await load() } })
                 HStack(spacing: 12) {
                     Rectangle().fill(Color("Divider")).frame(height: 1.5)
