@@ -108,7 +108,7 @@ Partner, next refresh ─► unpaired confirmed ─► endedPartner = cached par
 - **Closes known gaps**: none quoted yet.
 
 ---
-*Status: PARTIAL — PR #PRNUM*
+*Status: PARTIAL — PR #38*
 
 ## Implementation Status
 | AC | Status | Evidence / notes |
