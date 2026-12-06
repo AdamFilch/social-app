@@ -70,6 +70,9 @@ public final class SessionStore {
     public var prefill: String?
     public var celebration: PairCelebration?
     public var linkWhilePaired = false
+    public private(set) var endedPartner: Profile?
+    public private(set) var endedTint: String?
+    public var onPairEnded: (() async -> Void)?
     public private(set) var previewing = false
     public private(set) var accepting = false
     private var restoredHint: Bool?
@@ -100,16 +103,31 @@ public final class SessionStore {
             me = nil
             partner = nil
             pairedAt = nil
+            endedPartner = nil
+            endedTint = nil
             Self.defaults?.removeObject(forKey: Self.savedKey)
             state = .signedOut
+            if was != .signedOut { await onPairEnded?() }
             return
         }
         guard let profiles: [Profile] = try? await client.from("profiles").select().execute().value else { return restore() }
+        let previousPartner = partner
+        let previousTint = shownTints().partner
         me = profiles.first { $0.id == user.id }
         partner = profiles.first { $0.id != user.id }
         let pairs: [[String: Date]]? = try? await client.from("pairs").select("created_at").is("ended_at", value: nil).execute().value
         pairedAt = pairs?.first?["created_at"]
-        Self.defaults?.set(try? JSONEncoder().encode(Saved(me: me, partner: partner, pairedAt: pairedAt)), forKey: Self.savedKey)
+        if let previousPartner, partner == nil {
+            endedPartner = previousPartner
+            endedTint = previousTint
+            save()
+            await onPairEnded?()
+        }
+        if partner != nil {
+            endedPartner = nil
+            endedTint = nil
+        }
+        save()
         if me?.displayName.isEmpty ?? true {
             state = .needsName
         } else if partner == nil {
@@ -254,13 +272,33 @@ public final class SessionStore {
         }
     }
 
+    public func leavePair() async throws {
+        try await client.rpc("leave_pair").execute()
+        partner = nil
+        pairedAt = nil
+        save()
+        unpairedSince = .now
+        state = .unpaired
+        await onPairEnded?()
+        await refresh()
+    }
+
+    public func dismissEnded() {
+        endedPartner = nil
+        endedTint = nil
+        save()
+    }
+
     public func signOut() async {
+        endedPartner = nil
+        endedTint = nil
         pendingInviteCode = nil
         pendingPreview = nil
         celebration = nil
         inviteError = nil
         prefill = nil
         try? await client.auth.signOut()
+        await onPairEnded?()
         await refresh()
     }
 
@@ -268,6 +306,12 @@ public final class SessionStore {
         let me: Profile?
         let partner: Profile?
         let pairedAt: Date?
+        var endedPartner: Profile?
+        var endedTint: String?
+    }
+
+    private func save() {
+        Self.defaults?.set(try? JSONEncoder().encode(Saved(me: me, partner: partner, pairedAt: pairedAt, endedPartner: endedPartner, endedTint: endedTint)), forKey: Self.savedKey)
     }
 
     private static let savedKey = "session"
@@ -289,6 +333,8 @@ public final class SessionStore {
         me = saved.me
         partner = saved.partner
         pairedAt = saved.pairedAt
+        endedPartner = saved.endedPartner
+        endedTint = saved.endedTint
         state = me?.displayName.isEmpty ?? true ? .needsName : partner == nil ? .unpaired : .ready
         if state == .unpaired { unpairedSince = .now }
         return true

@@ -44,6 +44,11 @@ public final class NotesStore {
         self.outbox = outbox
     }
 
+    public func reset() {
+        images.removeAllObjects()
+        outbox.reset()
+    }
+
     public func send(imageData: Data) throws -> NoteSendResult {
         let id = UUID()
         let note = Note(id: id, imagePath: "notes/\(id.uuidString.lowercased()).heic")
