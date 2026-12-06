@@ -14,10 +14,13 @@ struct SoundsTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Sounds")
-                    .font(.largeTitle.weight(.heavy))
-                    .foregroundStyle(Color("TextPrimary"))
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())) {
+                    Text("Sounds")
+                        .font(.largeTitle.weight(.heavy))
+                        .foregroundStyle(Color("TextPrimary"))
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    SettingsAvatarButton()
+                }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 12) {
                     RecordTile {}
                     ForEach(sounds ?? []) { sound in

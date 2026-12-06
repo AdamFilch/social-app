@@ -2,7 +2,7 @@ import ButtercupKit
 import SwiftUI
 
 enum AppTab: CaseIterable {
-    case calling, notes, sounds, hobbies, settings
+    case calling, notes, sounds, hobbies
 
     var title: String {
         switch self {
@@ -10,7 +10,6 @@ enum AppTab: CaseIterable {
         case .notes: "Notes"
         case .sounds: "Sounds"
         case .hobbies: "Hobbies"
-        case .settings: "Settings"
         }
     }
 
@@ -20,7 +19,6 @@ enum AppTab: CaseIterable {
         case .notes: "note.text"
         case .sounds: "speaker.wave.2"
         case .hobbies: "star"
-        case .settings: "gearshape"
         }
     }
 }
@@ -30,12 +28,14 @@ struct ContentView: View {
     @Environment(CallStore.self) private var calls
     @Environment(NotesStore.self) private var notes
     @Environment(SoundsStore.self) private var sounds
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var notesChanged = 0
     @State private var soundsChanged = 0
     @State private var selection: AppTab = .calling
     @State private var toast: NoteSendResult?
     @State private var toastCount = 0
     @State private var openNotes: OpenNotes?
+    @State private var showsSettings = false
 
     var body: some View {
         TabView(selection: $selection) {
@@ -50,9 +50,20 @@ struct ContentView: View {
                         case .sounds:
                             SoundsTab(soundsChanged: soundsChanged)
                         case .hobbies:
-                            Text(tab.title)
-                        case .settings:
-                            SettingsView()
+                            VStack {
+                                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())) {
+                                    Text(tab.title)
+                                        .font(.largeTitle.weight(.heavy))
+                                        .foregroundStyle(Color("TextPrimary"))
+                                        .accessibilityAddTraits(.isHeader)
+                                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                    SettingsAvatarButton()
+                                }
+                                Spacer()
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 4)
+                            .background(Color("Background"))
                         }
                     }
                     .toolbar(.hidden, for: .tabBar)
@@ -72,6 +83,29 @@ struct ContentView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             TabBar(selection: $selection)
+        }
+        .overlay {
+            @Bindable var session = session
+            DialogCard(isPresented: $session.linkWhilePaired) {
+                Text("You're paired with \(session.partner?.displayName ?? "")").font(.title3.weight(.heavy))
+                Text("Leave the pair in Settings first.")
+                HStack(spacing: 12) {
+                    Button("Not now") { session.linkWhilePaired = false }
+                    Button("Open Settings") {
+                        session.linkWhilePaired = false
+                        showsSettings = true
+                    }
+                }
+                .buttonStyle(PillButtonStyle(kind: .secondary, height: 52))
+            }
+        }
+        .environment(\.openSettings) { showsSettings = true }
+        .sheet(isPresented: $showsSettings) {
+            SettingsView(paired: session.state == .ready)
+                .presentationDetents([.medium, .large])
+        }
+        .onChange(of: calls.phase) { _, phase in
+            if phase == .incoming { showsSettings = false }
         }
         .accessibilityHidden(openNotes != nil)
         .overlay {

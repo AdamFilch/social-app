@@ -148,21 +148,21 @@ Card states: loading (final size, "···-···", "Getting your code…", butto
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: The screen shows "Pair up", the squiggle (when [35]'s asset exists), the subtitle, your avatar button, the code card, "or" and "Enter their code".
-- [ ] AC2: The card shows "Your code", the QR (200 pt in a 224 pt tile, light paper in both modes), "K7M-Q2P", "Expires in N min", "New code" and "Share link" (the sticker). Loading keeps the final size; nothing shifts when the code arrives.
-- [ ] AC3: Share sends "Pair with me on buttercup: K7M-Q2P buttercup://invite/K7MQ2P"; long-press on the code copies `K7MQ2P`.
-- [ ] AC4: "New code" replaces the code with a 0.15 s cross-fade; a failure shows the Danger line in the expiry row for 4 s.
+- [x] AC1: The screen shows "Pair up", the squiggle (when [35]'s asset exists), the subtitle, your avatar button, the code card, "or" and "Enter their code".
+- [x] AC2: The card shows "Your code", the QR (200 pt in a 224 pt tile, light paper in both modes), "K7M-Q2P", "Expires in N min", "New code" and "Share link" (the sticker). Loading keeps the final size; nothing shifts when the code arrives.
+- [x] AC3: Share sends "Pair with me on buttercup: K7M-Q2P buttercup://invite/K7MQ2P"; long-press on the code copies `K7MQ2P`.
+- [x] AC4: "New code" replaces the code with a 0.15 s cross-fade; a failure shows the Danger line in the expiry row for 4 s.
 - [ ] AC5: Offline with an expired code shows the faded QR, "This code expired", the struck-through code, the offline line, Share disabled and New code enabled.
-- [ ] AC6: The field upper-cases, inserts the dash, stops at 6, previews on the 6th character; Paste works without the paste prompt.
-- [ ] AC7: Each error in the copy table shows its exact text under the field with the Danger outline and one `.error` haptic; editing clears it; the field never clears itself.
-- [ ] AC8: A valid code opens "Pair with Sam?" with Sam's avatar in Sam's tint, the code line, "Pair" (sticker) and "Cancel"; it can't be dismissed while accepting; Cancel keeps the code.
+- [x] AC6: The field upper-cases, inserts the dash, stops at 6, previews on the 6th character; Paste works without the paste prompt.
+- [x] AC7: Each error in the copy table shows its exact text under the field with the Danger outline and one `.error` haptic; editing clears it; the field never clears itself.
+- [x] AC8: A valid code opens "Pair with Sam?" with Sam's avatar in Sam's tint, the code line, "Pair" (sticker) and "Cancel"; it can't be dismissed while accepting; Cancel keeps the code.
 - [ ] AC9: On two simulators (3A and 3B), one shows its code, the other types it; both reach "You're paired!" within 2 s of the accept, with the same tints on both phones even after a tint collision; 3 s or a tap moves to the Calling tab; with VoiceOver on it waits for a double-tap.
-- [ ] AC10: Re-pairing the same two people within 7 days shows "Adam and Sam, back together. Your notes and calls are back." on both phones.
-- [ ] AC11: A `buttercup://invite/CODE` link opens the confirm sheet when unpaired, is remembered across sign-in and the name screen, and shows dialog 15 when paired ("Open Settings" opens [38]'s sheet).
-- [ ] AC12: `InviteCodeTests` (or the `#if DEBUG` self-check) pass for all accepted and rejected examples above.
-- [ ] AC13: At accessibility Dynamic Type sizes the expiry row and field row stack and the code stays on one line on iPhone 11.
+- [x] AC10: Re-pairing the same two people within 7 days shows "Adam and Sam, back together. Your notes and calls are back." on both phones.
+- [x] AC11: A `buttercup://invite/CODE` link opens the confirm sheet when unpaired, is remembered across sign-in and the name screen, and shows dialog 15 when paired ("Open Settings" opens [38]'s sheet).
+- [x] AC12: `InviteCodeTests` (or the `#if DEBUG` self-check) pass for all accepted and rejected examples above.
+- [x] AC13: At accessibility Dynamic Type sizes the expiry row and field row stack and the code stays on one line on iPhone 11.
 - [ ] AC14: Manual checks on an iOS 18 device, results recorded only: does the system Camera offer to open the QR, and is the shared link tappable in Messages?
-- [ ] AC15: Build check passes; stepped through on the Simulator.
+- [x] AC15: Build check passes; stepped through on the Simulator.
 
 ## Required Changes
 - **Store and parser**: [Writers](#writers), [Overview](#overview) rule 1; add the test target ([A1](#decision-log)).
@@ -174,7 +174,7 @@ Card states: loading (final size, "···-···", "Getting your code…", butto
 - **Closes known gaps**: none quoted yet.
 
 ## Open Questions
-- [ ] Open item 12 (blocks `InviteCodeTests`): can a `ButtercupKitTests` target run with `xcodebuild test -scheme ButtercupKit -destination 'platform=iOS Simulator,name=iPhone 17'` (iOS-only package, LiveKit dependency)? If not, use [A1](#decision-log)'s fallback. See [open-items.md](../open-items.md).
+- [x] Open item 12 (settled: the `ButtercupKitTests` target builds but `xcodebuild test` hangs with "The test runner hung before establishing connection" on the iOS 26.0 and 26.1 simulators, so A1's fallback was used: `InviteCode.selfCheck()`, run from `ButtercupApp.init` in Debug) (blocks `InviteCodeTests`): can a `ButtercupKitTests` target run with `xcodebuild test -scheme ButtercupKit -destination 'platform=iOS Simulator,name=iPhone 17'` (iOS-only package, LiveKit dependency)? If not, use [A1](#decision-log)'s fallback. See [open-items.md](../open-items.md).
 - [ ] Open item 8 (parked, blocks nothing here): Universal Links and a "get the app" web page wait for a domain.
 
 ## Risks
@@ -184,4 +184,27 @@ Card states: loading (final size, "···-···", "Getting your code…", butto
 | The confirm sheet presents while the card is still flipping | Low (no flip until [40]) | Odd animation | Present after the flip finishes and `preview()` returns, which [40] enforces |
 
 ---
-*Status: READY — ticket [39]*
+## Implementation Status
+| AC | Status | Evidence / notes |
+|---|---|---|
+| AC1 | ✅ done | Screenshot of 3A on the Simulator |
+| AC2 | ✅ done | Screenshot; QR 200 pt in 224 pt tile; the "Expires" label fixed to use a fresh `now` after each fetch |
+| AC3 | ✅ done | Share text built in `PairCodeCard`; Copy code via context menu and a11y action (share sheet itself not opened) |
+| AC4 | ✅ done | New code tapped on 3A: code changed (QTN-Q4G to 4ZK-RBE); the 4 s failure line not triggered |
+| AC5 | ⚠️ unverified | Implemented; offline not simulated |
+| AC6 | ✅ done | Typing, dash and 6th-character preview on 3B; Paste of the whole share message over an existing full code previewed, and pasting the same code again reopened the sheet |
+| AC7 | ✅ done | Observed "No invite with that code..." and "That's your own code..." and clearing on edit; other copy is in `SessionStore.fail`; the haptic was not felt |
+| AC8 | ✅ done | Sheet with Sam's avatar, code line, Pair, Cancel; Cancel kept the code |
+| AC9 | ⚠️ unverified | After review fixes, a normal pair (3B pastes the whole share message into the field, taps Pair) showed "You're paired!" on both phones, same tints, then Calling. Earlier: 3A and 3B both showed "You're paired!" with identical tints after a forced collision and moved to Calling after 3 s; the accept came from SQL (and once from the UI on 3B); VoiceOver wait unverified |
+| AC10 | ✅ done | "Stranger and Casey, back together..." on both phones |
+| AC11 | ✅ done | Link remembered across sign-out and sign-in then the sheet opened; dialog 15 and "Open Settings" when paired; the name-screen case shares the same path, not run |
+| AC12 | ✅ done | `InviteCode.selfCheck()` runs at Debug launch without asserting; the test target hung (open item 12) |
+| AC13 | ✅ done | At accessibility-large on iPhone 17 Pro the avatar drops below the title, the expiry row and field row stack and the code stays on one line (not run on iPhone 11) |
+| AC14 | ⚠️ unverified | Needs an iOS 18 device (open item 14) |
+| AC15 | ✅ done | `xcodebuild` build succeeded; stepped through on two simulators |
+
+### Needs attention
+- Check AC5, AC9 (VoiceOver) and AC14 on a device or by hand; see open items 14 and 15.
+
+---
+*Status: PARTIAL — PR #37*

@@ -47,6 +47,12 @@ Removes `AppTab.settings` and its `SettingsView()` case from `Buttercup/ContentV
 | Spec §4.11 | Unpaired Settings | Same sheet without the "Paired with" row. Sign out stays | | User (approved spec) |
 | A1 | `pairedAt` source | The pair's `created_at` from `refresh()`, exposed on `SessionStore` | Spec P5 already names `pairedAt` | Claude — straightforward |
 | A2 | Delete account row | Not added here; [32] owns the row, its footers and the R6 dialog text | Don't duplicate [32]'s scope | Claude — straightforward |
+| D1 | How a scrim tap closes the Settings sheet | Add `.presentationDetents([.medium, .large])`. The sheet opens at half height, a tap on the dimmed tab above it closes the sheet, and it can be dragged to full height | Meets AC3 and the spec as written; the content is short | User |
+| D2 | Incoming call while the Settings sheet is open (review F1) | Move the Settings open/closed state up to `ContentView` and present Settings from there. When `calls.phase` becomes `.incoming`, Settings closes and the incoming sheet takes over. `SettingsAvatarButton` takes an action rather than owning the sheet | It's a reliable fix, and [39] needs the state moved up anyway | User |
+| D3 | Notes "8 pt apart" | Keep it as is (measured to the 44 pt tap area) | Spec gaps are measured between frames | User |
+| D4 | Calling side padding (16 pt) | Change it to 20 pt to match the other tabs | The avatar lines up at the same spot on every tab | User |
+| D5 | `pairedAt` reads ended pairs | Add `.is("ended_at", value: nil)` to the `pairs` query | Without it, someone who re-paired can see the old pair's date | Claude — straightforward |
+| D6 | Sounds and Hobbies title rows | Use the same `typeSize.isAccessibilitySize ? VStackLayout : HStackLayout` switch that Calling and Notes use | Follows the existing pattern | Claude — straightforward |
 
 ## Behaviour
 ```
@@ -74,13 +80,13 @@ Sections for this ticket: Appearance (existing segmented System / Light / Dark);
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: The tab bar has four tabs (Calling, Notes, Sounds, Hobbies); `AppTab.settings` no longer exists.
-- [ ] AC2: Each tab shows the avatar button (36 visible, 44 hit, your tint) trailing in its title row; on Notes it follows the month toggle with an 8 pt gap.
-- [ ] AC3: Tapping it opens Settings as a sheet with Done; the tab stays underneath and is unchanged after Done, swipe down or a scrim tap.
-- [ ] AC4: Its VoiceOver label is "Settings, Adam" (the signed-in user's name).
-- [ ] AC5: Paired Settings shows Appearance, "Paired with Sam · Since {date}" (year only if not this year) and Sign out. Appearance still works.
-- [ ] AC6: Sign out from the sheet returns to the signed-out screen and resets as before.
-- [ ] AC7: The build check passes; stepped through on the Simulator as 1A.
+- [x] AC1: The tab bar has four tabs (Calling, Notes, Sounds, Hobbies); `AppTab.settings` no longer exists.
+- [x] AC2: Each tab shows the avatar button (36 visible, 44 hit, your tint) trailing in its title row; on Notes it follows the month toggle with an 8 pt gap.
+- [x] AC3: Tapping it opens Settings as a sheet with Done; the tab stays underneath and is unchanged after Done, swipe down or a scrim tap.
+- [x] AC4: Its VoiceOver label is "Settings, Adam" (the signed-in user's name).
+- [x] AC5: Paired Settings shows Appearance, "Paired with Sam · Since {date}" (year only if not this year) and Sign out. Appearance still works.
+- [x] AC6: Sign out from the sheet returns to the signed-out screen and resets as before.
+- [x] AC7: The build check passes; stepped through on the Simulator as 1A.
 
 ## Required Changes
 - **Tabs**: remove `AppTab.settings` ([Behaviour](#behaviour)).
@@ -92,4 +98,4 @@ Sections for this ticket: Appearance (existing segmented System / Light / Dark);
 - **Closes known gaps**: none quoted yet.
 
 ---
-*Status: READY — ticket [38]*
+*Status: COMPLETED — PR #36*
