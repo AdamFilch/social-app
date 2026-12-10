@@ -1,0 +1,14 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Supabase local demo anon key (iss supabase-demo, role anon): the public placeholder every local stack uses, set as the Debug SUPABASE_ANON_KEY"
+targetRules = ["jwt"]
+regexTarget = "secret"
+regexes = ['''\.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9\.''']
+
+[[allowlists]]
+description = "Hosted project anon key (ref nxqcwchrigseounzkvvz, role anon): publishable by design, ships in every Release build, guarded by RLS. A service_role key for the same project has a different payload and is still caught"
+targetRules = ["jwt"]
+regexTarget = "secret"
+regexes = ['''\.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im54cWN3Y2hyaWdzZW91bnprdnZ6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTIzOTg4MzAsImV4cCI6MjEwNzk3NDgzMH0\.''']
