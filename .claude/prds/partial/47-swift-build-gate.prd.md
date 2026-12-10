@@ -147,7 +147,7 @@ PR changes Outbox.swift only
 | macOS runner minutes or speed | Low (public repo is free) | Medium | Path-filtered, with a DerivedData cache |
 
 ---
-*Status: PARTIAL — PR #PRNUM*
+*Status: PARTIAL — PR #44*
 
 ## Implementation Status
 | AC | Status | Evidence / notes |
