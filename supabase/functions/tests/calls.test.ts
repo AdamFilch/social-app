@@ -210,3 +210,7 @@ Deno.test("AC8: two simultaneous accepts of each other's codes leave one active 
     await admin.from("pair_invites").delete().in("created_by", [A, B]);
   }
 });
+
+Deno.test("canary: control run, passes", () => {
+  assertEquals(1, 1);
+});
