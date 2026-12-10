@@ -64,8 +64,8 @@ jobs:
           deno-version: 2.9.7
       - name: Start Supabase (one retry)
         run: supabase start -x "$SUPABASE_EXCLUDE" || { supabase stop --no-backup; supabase start -x "$SUPABASE_EXCLUDE"; }
-      - name: Start LiveKit on the Supabase network
-        run: docker run -d --name livekit --network supabase_network_buttercup livekit/livekit-server:v1.13.10 --dev --bind 0.0.0.0
+      - name: Start LiveKit on the Supabase network, signaling port open to the host
+        run: docker run -d --name livekit --network supabase_network_buttercup -p 7880:7880 livekit/livekit-server:v1.13.10 --dev --bind 0.0.0.0
       - name: Serve Edge Functions and wait for them
         run: |
           sed 's#^LIVEKIT_API_URL=.*#LIVEKIT_API_URL=http://livekit:7880#' supabase/functions/.env.example > supabase/functions/.env
