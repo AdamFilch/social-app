@@ -63,7 +63,7 @@ We'll know we're right when **no PR merges with a red check, and the canary PRs 
 | D20 | macOS CI cost | One required `gate` job that always runs; heavy steps run only when their files change | A required check skipped by a path filter stays pending forever and blocks the merge | Claude — straightforward |
 | D21 | Rollout | Backend CI, secrets and protection → warnings fix → SwiftLint baseline → hooks → statuses and auto-merge | Safety-critical checks first, auto-merge last | Claude — straightforward |
 | D24 | Admin bypass | `enforce_admins` on | Agents act as Adam, so an admin bypass would also be an agent bypass | User |
-| D27 | Function tests in CI | LiveKit Docker container, only when `supabase/functions/` changed | Same check as local | User |
+| D27 | Function tests in CI | LiveKit Docker container, when anything under `supabase/**` or `.github/workflows/ci.yml` changed (revised after review: was only `supabase/functions/`, which missed migrations and seed changes the functions depend on) | Same check as local | User |
 | D29 | RLS check | `supabase db advisors` against the local stack in CI | Available in CLI 2.121.0 | Claude — straightforward |
 | D31 | CI layout | Linux job for backend and security, macOS job for Swift (added in [47]), one `gate` job; `verify.sh` stays the local entry point | Matches the steps verify.sh already runs | Claude — straightforward |
 | D38 | Proof | Every gate is shown to fail on a canary PR before the ticket is done | A check never seen failing proves nothing | Claude — straightforward |
@@ -74,9 +74,9 @@ One workflow, `ci.yml`, runs on `pull_request` into `main` and on `push` to `mai
 
 | Job | Runner | Runs when | Steps |
 |---|---|---|---|
-| `changes` | ubuntu | always | Work out which areas changed (`supabase/**`, `supabase/functions/**`) and set them as job outputs |
+| `changes` | ubuntu | always | Set the `supabase` output when `supabase/**` or `.github/workflows/ci.yml` changed (revised after review) |
 | `backend` | ubuntu | always (it's cheap and catches drift) | `supabase start`, `supabase db reset`, `supabase/seed-notes.sh`, `supabase/seed-sounds.sh`, `supabase test db`, `supabase db lint --fail-on error`, `supabase db advisors` (fails on any security-level finding) |
-| `functions` | ubuntu | `supabase/functions/**` changed | `supabase start`, start LiveKit in Docker (`livekit/livekit-server --dev`), `supabase functions serve`, wait for 502/503 to stop, then run the `deno test` command from CLAUDE.md |
+| `functions` | ubuntu | `supabase/**` or `ci.yml` changed (revised after review) | `supabase start`, start LiveKit in Docker (`livekit/livekit-server --dev`), `supabase functions serve`, wait for 502/503 to stop, then run the `deno test` command from CLAUDE.md |
 | `secrets` | ubuntu | always | gitleaks over the full history (`fetch-depth: 0`) |
 | `codeql` | ubuntu | always | CodeQL `javascript-typescript` |
 | `gate` | ubuntu | always (`if: always()`) | `needs` every job above; fails if any needed job's result is `failure` or `cancelled`; `skipped` counts as a pass |
@@ -96,9 +96,9 @@ Non-obvious design decisions:
 ```
 developer agent pushes branch, opens PR
   └─► ci.yml
-        ├─ changes: supabase/ changed, functions/ not
+        ├─ changes: supabase/ changed
         ├─ backend: reset + seed + pgTAP + lint + advisors ✅
-        ├─ functions: skipped
+        ├─ functions: Deno tests against LiveKit ✅
         ├─ secrets ✅  codeql ✅
         └─ gate ✅ → PR can merge
 ```
@@ -137,7 +137,7 @@ migration creates a table without enabling RLS
 ## Acceptance Criteria
 - [x] AC1: A PR into `main` runs `ci.yml`, and `gate` reports on the head SHA.
 - [x] AC2: `backend` runs reset, both seed scripts, `supabase test db`, `supabase db lint` and `supabase db advisors`, all green on current `main`.
-- [x] AC3: `functions` runs the Deno tests against LiveKit in Docker when `supabase/functions/` changed, and is skipped otherwise. `gate` passes in both cases.
+- [x] AC3: `functions` runs the Deno tests against LiveKit in Docker when anything under `supabase/**` or `.github/workflows/ci.yml` changed, and is skipped otherwise. `gate` passes in both cases. (Revised after review, with D27.)
 - [x] AC4: `secrets` scans the full history. Any real finding is reported to Adam as an incident and is never silently allowlisted.
 - [x] AC5: CodeQL `javascript-typescript` results appear under the repo's Security tab.
 - [x] AC6: `gh api repos/AdamFilch/buttercup/branches/main/protection` shows required check `gate`, strict (up to date), `enforce_admins: true`, and no force-pushes or deletions. A direct `git push origin main` is rejected.
