@@ -26,6 +26,7 @@ jobs:
       pull-requests: read
     outputs:
       supabase: ${{ steps.filter.outputs.supabase }}
+      swift: ${{ steps.filter.outputs.swift }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,6 +37,13 @@ jobs:
           filters: |
             supabase:
               - 'supabase/**'
+              - '.github/workflows/ci.yml'
+            swift:
+              - '**/*.swift'
+              - '**/*.xcodeproj/**'
+              - '**/*.xcconfig'
+              - '**/Info.plist'
+              - 'ButtercupKit/**'
               - '.github/workflows/ci.yml'
 
   backend:
@@ -121,9 +129,57 @@ jobs:
           languages: javascript-typescript
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
 
+  swift:
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the app (warnings are errors)
+        run: xcodebuild -project Buttercup.xcodeproj -scheme Buttercup -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17' build
+      - name: ButtercupKit tests
+        working-directory: ButtercupKit
+        env:
+          BUTTERCUP_WERROR: '1'
+        run: xcodebuild test -scheme ButtercupKit -destination 'platform=iOS Simulator,name=iPhone 17'
+
+  logic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: ButtercupKit logic changes need test changes
+        run: scripts/checks/logic-needs-tests.sh origin/${{ github.base_ref || 'main' }}
+
+  codeql-swift:
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: swift
+          build-mode: manual
+      - run: xcodebuild -project Buttercup.xcodeproj -scheme Buttercup -configuration Debug -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+
   gate:
     if: always()
-    needs: [changes, backend, functions, secrets, codeql]
+    needs: [changes, backend, functions, secrets, codeql, swift, logic-tests, codeql-swift]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

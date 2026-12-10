@@ -1,5 +1,8 @@
 // swift-tools-version: 6.2
+import Foundation
 import PackageDescription
+
+let strictWarnings: [SwiftSetting] = ProcessInfo.processInfo.environment["BUTTERCUP_WERROR"] == "1" ? [.treatAllWarnings(as: .error)] : []
 
 let package = Package(
     name: "ButtercupKit",
@@ -17,7 +20,13 @@ let package = Package(
             dependencies: [
                 .product(name: "Supabase", package: "supabase-swift"),
                 .product(name: "LiveKit", package: "client-sdk-swift")
-            ]
+            ],
+            swiftSettings: strictWarnings
+        ),
+        .testTarget(
+            name: "ButtercupKitTests",
+            dependencies: ["ButtercupKit"],
+            swiftSettings: strictWarnings
         )
     ]
 )

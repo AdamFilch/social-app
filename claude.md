@@ -88,7 +88,7 @@ Run the loop in this order and stop at the first failure:
 3. `supabase test db`: pgTAP tests.
 4. `supabase db lint`: must report no errors.
 5. When `supabase/functions/` changed: start `livekit-server --dev --bind 0.0.0.0` and `supabase functions serve` (see Backend), wait out the 502 and 503 responses, then run the function tests.
-6. When the app changed: run the build check above, then sign in on a simulator with the seed user that reaches the screen you touched and step through it.
+6. When the app changed: run the build check above, then the `ButtercupKit` tests, then sign in on a simulator with the seed user that reaches the screen you touched and step through it.
 
 What to add with a change:
 
@@ -96,7 +96,9 @@ What to add with a change:
 - A new or changed Edge Function gets cases in `supabase/functions/tests/`. Use the `signIn`, `call` and `reset` helpers in `calls.test.ts`.
 - New fixture data goes in `supabase/seed.sql` with fixed UUIDs, so tests can refer to it.
 
-There is no Xcode test target yet; app changes are checked by building and a manual simulator run.
+`ButtercupKit` has a Swift Testing target, `ButtercupKit/Tests/ButtercupKitTests`. Run it with `cd ButtercupKit && BUTTERCUP_WERROR=1 xcodebuild test -scheme ButtercupKit -destination 'platform=iOS Simulator,name=iPhone 17'` (the package is iOS-only, so `swift test` won't work). A change under `ButtercupKit/Sources/` needs a change under `ButtercupKit/Tests/`; `scripts/checks/logic-needs-tests.sh` enforces it in CI. SwiftUI views under `Buttercup/` need no tests; check them by building and a manual simulator run.
+
+Warnings are errors: `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` in the app, and `BUTTERCUP_WERROR=1` turns on `treatAllWarnings(as: .error)` for `ButtercupKit` (see `Package.swift`). The env var exists because Xcode builds package dependencies with `-suppress-warnings`, which conflicts with an always-on setting, so the Kit's own warnings only show in the Kit build above. Fix a new warning; don't suppress it.
 
 ## CI
 
@@ -109,6 +111,9 @@ There is no Xcode test target yet; app changes are checked by building and a man
 | `functions` | when `supabase` is set | LiveKit in Docker, `functions serve`, then the Deno tests |
 | `secrets` | always | gitleaks over the full history of the PR, with `.gitleaks.toml` |
 | `codeql` | always | CodeQL `javascript-typescript`; results in the repo's Security tab. It does not fail on alerts |
+| `swift` | when Swift, Xcode project, xcconfig, Info.plist, `ButtercupKit/**` or `ci.yml` changed | macOS: app build with warnings as errors, then the `ButtercupKit` tests |
+| `logic-tests` | always | Fails if `ButtercupKit/Sources/**` changed without a change under `ButtercupKit/Tests/**` |
+| `codeql-swift` | same as `swift` | CodeQL `swift` with a manual `xcodebuild` build; does not fail on alerts |
 | `gate` | always | Fails if any job above failed or was cancelled; a skipped job counts as a pass |
 
 `main` is protected: `gate` is the only required check, the branch must be up to date, and `enforce_admins` is on, so nothing is pushed to `main` directly, not even by Adam or an agent using his credentials. Every change, PRD bookkeeping included, goes through a PR with a green `gate`. Renaming the `gate` job blocks every merge until branch protection is updated to match.
