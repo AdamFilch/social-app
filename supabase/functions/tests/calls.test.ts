@@ -211,6 +211,6 @@ Deno.test("AC8: two simultaneous accepts of each other's codes leave one active 
   }
 });
 
-Deno.test("canary: control run, passes", () => {
-  assertEquals(1, 1);
+Deno.test("canary: broken test, must fail", () => {
+  assertEquals(1, 2);
 });
