@@ -135,18 +135,18 @@ migration creates a table without enabling RLS
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: A PR into `main` runs `ci.yml`, and `gate` reports on the head SHA.
-- [ ] AC2: `backend` runs reset, both seed scripts, `supabase test db`, `supabase db lint` and `supabase db advisors`, all green on current `main`.
-- [ ] AC3: `functions` runs the Deno tests against LiveKit in Docker when `supabase/functions/` changed, and is skipped otherwise. `gate` passes in both cases.
-- [ ] AC4: `secrets` scans the full history. Any real finding is reported to Adam as an incident and is never silently allowlisted.
-- [ ] AC5: CodeQL `javascript-typescript` results appear under the repo's Security tab.
-- [ ] AC6: `gh api repos/AdamFilch/buttercup/branches/main/protection` shows required check `gate`, strict (up to date), `enforce_admins: true`, and no force-pushes or deletions. A direct `git push origin main` is rejected.
-- [ ] AC7 (canaries, D38): each throwaway PR below turns `gate` red on the expected job. They are then closed and their branches deleted:
+- [x] AC1: A PR into `main` runs `ci.yml`, and `gate` reports on the head SHA.
+- [x] AC2: `backend` runs reset, both seed scripts, `supabase test db`, `supabase db lint` and `supabase db advisors`, all green on current `main`.
+- [x] AC3: `functions` runs the Deno tests against LiveKit in Docker when `supabase/functions/` changed, and is skipped otherwise. `gate` passes in both cases.
+- [x] AC4: `secrets` scans the full history. Any real finding is reported to Adam as an incident and is never silently allowlisted.
+- [x] AC5: CodeQL `javascript-typescript` results appear under the repo's Security tab.
+- [x] AC6: `gh api repos/AdamFilch/buttercup/branches/main/protection` shows required check `gate`, strict (up to date), `enforce_admins: true`, and no force-pushes or deletions. A direct `git push origin main` is rejected.
+- [x] AC7 (canaries, D38): each throwaway PR below turns `gate` red on the expected job. They are then closed and their branches deleted:
   - a failing pgTAP assertion → `backend`
   - a table without RLS → `backend` (advisors)
   - a fake AWS key in a file → `secrets`
   - a broken Edge Function test → `functions`
-- [ ] AC8: CLAUDE.md documents CI and the protected branch.
+- [x] AC8: CLAUDE.md documents CI and the protected branch.
 
 ## Required Changes
 - **Workflow**: `ci.yml` as in [Overview](#overview). Pin the Supabase CLI and Deno versions. Cache the Docker images if it's cheap to do.
@@ -160,8 +160,8 @@ migration creates a table without enabling RLS
 - **Closes known gaps**: none
 
 ## Open Questions
-- [ ] Does `supabase db advisors` run against the local stack (`--local`), or only against a linked project? If it's linked-only, fall back to the `splinter` SQL lints run directly against the local database, and log it as a revision to D29. (TBD — needs validation by running `supabase db advisors --help` on CLI 2.121.0.)
-- [ ] Do the seed scripts need any secret that isn't available in CI? (TBD — needs validation by a first CI run.)
+- [x] Does `supabase db advisors` run against the local stack (`--local`), or only against a linked project? **Answered:** CLI 2.121.0 has `--local`, so D29 stands with no splinter fallback. CI runs `--type security --fail-on warn`: `main` already has one INFO finding (`pair_code_attempts` has RLS and no policies, deny-all by design), and a table without RLS is ERROR.
+- [x] Do the seed scripts need any secret that isn't available in CI? **Answered:** no. Both ran green on the first CI run against the local stack.
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
@@ -171,4 +171,4 @@ migration creates a table without enabling RLS
 | Protection applied before CI is green blocks this PR | Low | Low | Apply protection as the last step |
 
 ---
-*Status: READY — ticket [46]*
+*Status: COMPLETED — PR #39*
