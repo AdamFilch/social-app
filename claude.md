@@ -97,3 +97,22 @@ What to add with a change:
 - New fixture data goes in `supabase/seed.sql` with fixed UUIDs, so tests can refer to it.
 
 There is no Xcode test target yet; app changes are checked by building and a manual simulator run.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every PR into `main` and every push to `main`, on Linux runners:
+
+| Job | Runs | What |
+| --- | --- | --- |
+| `changes` | always | Sets the `supabase` output when `supabase/**` or `ci.yml` changed |
+| `backend` | always | `supabase start`, reset, both seed scripts, pgTAP, `db lint --fail-on error`, `db advisors --local --type security --fail-on warn` |
+| `functions` | when `supabase` is set | LiveKit in Docker, `functions serve`, then the Deno tests |
+| `secrets` | always | gitleaks over the full history of the PR, with `.gitleaks.toml` |
+| `codeql` | always | CodeQL `javascript-typescript`; results in the repo's Security tab. It does not fail on alerts |
+| `gate` | always | Fails if any job above failed or was cancelled; a skipped job counts as a pass |
+
+`main` is protected: `gate` is the only required check, the branch must be up to date, and `enforce_admins` is on, so nothing is pushed to `main` directly, not even by Adam or an agent using his credentials. Every change, PRD bookkeeping included, goes through a PR with a green `gate`. Renaming the `gate` job blocks every merge until branch protection is updated to match.
+
+The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow; bump them there when you upgrade locally. Actions are pinned to commit SHAs with the tag in a trailing comment, and `.github/dependabot.yml` proposes updates weekly.
+
+`.gitleaks.toml` allowlists only reviewed false positives (today the two public `anon` keys in `Buttercup.xcodeproj`), each with its reason. A real secret is never allowlisted: rotate it first and tell Adam. gitleaks ignores AWS keys ending in `EXAMPLE`, so use another fake value when testing the scan.
