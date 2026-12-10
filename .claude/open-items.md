@@ -15,3 +15,8 @@ Everything still open across the project: unanswered questions, spikes, TBDs and
 | 14 | iOS 18 device check, record only: does the system Camera offer to open the Pair screen's QR, and is the shared `buttercup://` link tappable in Messages? | TBD (device check) | [39] AC14 | — |
 | 15 | [39] unverified on the Simulator: the expired-offline card (AC5), VoiceOver wait on "You're paired!" (AC9) | TBD | [39] Implementation Status | [39] moving to completed |
 | 16 | [39] review leftovers: the tabs show through the 0.2 s "You're paired!" fade-in; "back together" is wrong for the accept-race loser and when the device clock is ahead; the expired code's strikethrough isn't the spec's 3 pt line; dialog 15 hides behind an open Settings sheet; the 6th character plus Return runs two previews and stale preview results aren't dropped; an uppercase `BUTTERCUP://` scheme or host is rejected | Polish | [39] code review | — |
+| 17 | Does `supabase db advisors` run against the local stack, or only a linked project? If linked only, fall back to splinter SQL lints | TBD | [46] Open Questions | [46] AC2 |
+| 18 | Do the seed scripts need a secret CI doesn't have? | TBD (first CI run) | [46] Open Questions | [46] AC2 |
+| 19 | Which SwiftPM 6.2 setting makes warnings errors without `unsafeFlags`; does the macOS runner have an iPhone 17 simulator? | TBD | [47] Open Questions | [47] AC1, AC4 |
+| 20 | Is the SwiftLint baseline format the same in the CI-pinned version and Homebrew? | TBD | [48] Open Questions | [48] AC1 |
+| 21 | A `GITHUB_TOKEN` merge doesn't trigger `ci.yml` on main. Use a PAT secret, or accept the PR's own `gate` run? | Question (Adam) | [50] Open Questions | [50] |
