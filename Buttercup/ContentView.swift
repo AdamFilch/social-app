@@ -127,7 +127,8 @@ struct ContentView: View {
         .accessibilityHidden(calls.showsCallScreen)
         .overlay {
             if calls.showsCallScreen {
-                Group {
+                ZStack {
+                    Color.black.ignoresSafeArea()
                     if calls.phase == .outgoing { OutgoingView() } else { InCallView() }
                 }
                 .accessibilityAddTraits(.isModal)

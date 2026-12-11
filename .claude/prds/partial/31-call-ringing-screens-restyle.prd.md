@@ -69,7 +69,7 @@ Outgoing (dark, full screen)        Incoming (sheet, .medium)
 ### Outgoing (`OutgoingView`)
 - The full screen is filled with `Background`, with `.preferredColorScheme(.dark)` (D3) and a light status bar. `ContentView`'s existing 0.2 s opacity transition and `.animation(value: calls.phase)` stay as they are.
 - The centred stack sits a third of the way down:
-  - `Avatar(profile: partner, size: 128, outline: 2.5)`.
+  - `Avatar(profile: partner, size: 128)` (its rim is 2.5 pt at 40 pt and up).
   - 20 pt gap, then "Calling {name}…" in `.title` heavy, TextPrimary, one line, scaling down to a minimum of 0.7.
   - 6 pt gap, then "Video call" / "Audio call" (from `calls.call?.isVideo`) in `.subheadline` semibold, TextSecondary.
 - Bottom, 32 pt above the safe area:
@@ -80,7 +80,7 @@ Outgoing (dark, full screen)        Incoming (sheet, .medium)
 ### Incoming (`IncomingSheet`)
 - Sheet settings: `.presentationDetents([.medium])`, `.presentationCornerRadius(28)`, `.presentationBackground(Color("Surface"))`, `.presentationDragIndicator(.hidden)` and `.interactiveDismissDisabled()`. It follows the system colour scheme.
 - Stack, centred, 24 pt padding:
-  - `Avatar(size: 88, outline: 2.5)`.
+  - `Avatar(profile: partner, size: 88)`.
   - 14 pt gap, then "{name} is calling" in `.title2` heavy.
   - 4 pt gap, then "Video call" / "Audio call" in `.subheadline` semibold, TextSecondary.
 - Button row: two columns, 56 pt apart, centred, 24 pt below the text.
@@ -100,7 +100,7 @@ Outgoing (dark, full screen)        Incoming (sheet, .medium)
 | File | Use |
 | --- | --- |
 | `Buttercup/Calling/InCallView.swift` | `CallControlButton` (styles `.frosted` / `.active` / `.end`), `Frost` |
-| `Buttercup/Calling/CallingView.swift` | `Avatar(profile:size:outline:)` |
+| `Buttercup/DesignSystem/Avatar.swift` | `Avatar(profile:size:)` |
 | `Buttercup/ContentView.swift` | Overlay transition and the `.sheet` for `.incoming`, unchanged |
 | `.claude/context/design.md` | §3 type, §4 colour, §6 Buttons, §11 voice ("Sam is calling") |
 
