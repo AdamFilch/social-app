@@ -130,9 +130,11 @@ Local setup: `brew install swiftlint swiftformat` (CI pins SwiftLint 0.65.1 and 
 | `conventions` | always | The five convention scripts and the suppression check in `scripts/checks/` |
 | `swift-lint` | always | SwiftLint (Docker image) against the baseline, then `swiftformat --lint` |
 | `logic-tests` | always | Fails if `ButtercupKit/Sources/**` changed without a change under `ButtercupKit/Tests/**` |
-| `gate` | always | Fails if any job above failed or was cancelled; a skipped job counts as a pass |
+| `gate` | always | Fails if any job above failed or was cancelled; a skipped job counts as a pass. Also fails if the commit has a `verifier` status that isn't `success` |
 
 `main` is protected: `gate` is the only required check, the branch must be up to date, and `enforce_admins` is on, so nothing is pushed to `main` directly, not even by Adam or an agent using his credentials. Every change, PRD bookkeeping included, goes through a PR with a green `gate`. Renaming the `gate` job blocks every merge until branch protection is updated to match.
+
+The `verifier` status only exists on PRs where the verifier agent was run, so docs PRs never need it. When the verifier finds ❌ it posts `failure`. When it finds only ⚠️ (checks that need a person), it posts `pending` and starts `.github/workflows/verifier-signoff.yml`, which waits on the `verifier-signoff` environment: Adam approves or rejects it under the PR's checks. Approve sets `verifier` to `success` and re-runs `gate`; Reject leaves it `pending`, so `gate` stays red.
 
 The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow; bump them there when you upgrade locally. Actions are pinned to commit SHAs with the tag in a trailing comment, and `.github/dependabot.yml` proposes updates weekly.
 
