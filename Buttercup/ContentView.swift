@@ -198,3 +198,4 @@ struct TabBar: View {
         .environment(SessionStore())
         .environment(CallStore(session: SessionStore()))
 }
+import Supabase
