@@ -22,16 +22,20 @@ jobs:
     permissions:
       statuses: write
       actions: write
+      pull-requests: read
     steps:
-      - name: Mark the verifier warnings approved and re-run gate
+      - name: Mark the verifier warnings approved and re-run gate on the PR head
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ inputs.sha }}
+          PR: ${{ inputs.pr }}
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PR" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context=verifier \
             -f description="Warnings approved" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --event pull_request --limit 1 --json databaseId --jq '.[0].databaseId')
+          head=$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$head" --event pull_request --limit 1 --json databaseId --jq '.[0].databaseId')
           job=$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json jobs --jq '.jobs[] | select(.name == "gate") | .databaseId')
           gh run rerun -R "$GITHUB_REPOSITORY" --job "$job"
