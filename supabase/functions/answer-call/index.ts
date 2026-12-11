@@ -11,3 +11,4 @@ serve(async (me, { call_id }) => {
   if (call.status !== "answered") throw new HttpError(409, "call_not_ringing", { status: call.status });
   return { call, token: await token(me, call.room_name), livekit_url: livekitUrl };
 });
+// canary
