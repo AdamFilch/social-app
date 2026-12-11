@@ -5,7 +5,9 @@ struct IncomingSheet: View {
     @Environment(SessionStore.self) private var session
     @Environment(CallStore.self) private var calls
 
-    private var isVideo: Bool { calls.call?.isVideo == true }
+    @State private var lastIsVideo = false
+
+    private var isVideo: Bool { calls.call?.isVideo ?? lastIsVideo }
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -17,6 +19,9 @@ struct IncomingSheet: View {
         .presentationBackground(Color("Surface"))
         .presentationDragIndicator(.hidden)
         .interactiveDismissDisabled()
+        .onChange(of: calls.call?.isVideo, initial: true) { _, new in
+            if let new { lastIsVideo = new }
+        }
     }
 
     private var content: some View {

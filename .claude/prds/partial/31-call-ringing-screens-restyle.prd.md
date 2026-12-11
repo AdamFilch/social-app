@@ -49,6 +49,9 @@ A visual restyle of `OutgoingView` and `IncomingSheet` that reuses `CallControlB
 | D4 | Buttons | `CallControlButton` at 72 pt: `.end` for Cancel and Decline, `.active` (Accent) for Answer, each with a caption label under it | Same circles as the in-call bar; labels because these are the only actions on screen | Claude, from design.md; no mockup |
 | D5 | Shared button | Move `CallControlButton` from `InCallView.swift` to `DesignSystem/Buttons.swift` unchanged, except the symbol size scales with `size` (26 at 56, 30 at 72) | Three screens use it | Claude |
 | D6 | No ringing motion | Static avatar, no pulse | design.md: nothing idles or loops | Claude, from design.md |
+| D7 | Cross-fade backdrop | `ContentView` puts `Color.black` in a `ZStack` under both call screens; only that stack fades on show / hide, so outgoing → in-call cross-fades over black | The verifier caught one light frame of the Calling tab mid cross-fade on a light-mode caller | User, after the verifier run |
+| D8 | Accessibility sizes | The incoming sheet falls back to a `ScrollView` (`ViewThatFits`) when its content is taller than the `.medium` detent; captions stop growing at `accessibility1` | At AX5 the captions reached the sheet's bottom edge; captions repeat the buttons' labels and are hidden from VoiceOver | Claude, from the AX5 run |
+| D9 | Call kind while dismissing | Both screens read the call kind live and fall back to the last known value once `CallStore` clears `call` | `leave()` clears `call` and `phase` together, so a video call read as "Audio call" with `phone.fill` while the screens animated away | User, after code review |
 
 ## Overview
 ```
@@ -67,7 +70,7 @@ Outgoing (dark, full screen)        Incoming (sheet, .medium)
 
 ## Behaviour
 ### Outgoing (`OutgoingView`)
-- The full screen is filled with `Background`, with `.preferredColorScheme(.dark)` (D3) and a light status bar. `ContentView`'s existing 0.2 s opacity transition and `.animation(value: calls.phase)` stay as they are.
+- The full screen is filled with `Background`, with `.preferredColorScheme(.dark)` (D3) and a light status bar. `ContentView`'s 0.2 s opacity transition and `.animation(value: calls.phase)` stay; the call screens sit on a black backdrop (D7).
 - The centred stack sits a third of the way down:
   - `Avatar(profile: partner, size: 128)` (its rim is 2.5 pt at 40 pt and up).
   - 20 pt gap, then "Calling {name}…" in `.title` heavy, TextPrimary, one line, scaling down to a minimum of 0.7.
@@ -94,14 +97,15 @@ Outgoing (dark, full screen)        Incoming (sheet, .medium)
 - `Buttercup/Calling/OutgoingView.swift`, `Buttercup/Calling/IncomingSheet.swift`: rewrite the bodies.
 - `Buttercup/Calling/InCallView.swift` → `Buttercup/DesignSystem/Buttons.swift`: move `CallControlButton` (D5). The in-call bar must look identical afterwards.
 - `.claude/context/features.md` §2 step 6: describe the new screens.
-- No `CallStore`, `ContentView` or backend changes.
+- `Buttercup/ContentView.swift`: the black backdrop under the call screens (D7).
+- No `CallStore` or backend changes.
 
 ## File Reference
 | File | Use |
 | --- | --- |
 | `Buttercup/Calling/InCallView.swift` | `CallControlButton` (styles `.frosted` / `.active` / `.end`), `Frost` |
 | `Buttercup/DesignSystem/Avatar.swift` | `Avatar(profile:size:)` |
-| `Buttercup/ContentView.swift` | Overlay transition and the `.sheet` for `.incoming`, unchanged |
+| `Buttercup/ContentView.swift` | Overlay transition with the black backdrop (D7); the `.sheet` for `.incoming` is unchanged |
 | `.claude/context/design.md` | §3 type, §4 colour, §6 Buttons, §11 voice ("Sam is calling") |
 
 ## Acceptance Criteria

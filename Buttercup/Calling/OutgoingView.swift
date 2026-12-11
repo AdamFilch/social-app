@@ -4,6 +4,7 @@ import SwiftUI
 struct OutgoingView: View {
     @Environment(SessionStore.self) private var session
     @Environment(CallStore.self) private var calls
+    @State private var lastIsVideo = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,7 +16,7 @@ struct OutgoingView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.top, 20)
-            Text(calls.call?.isVideo == true ? "Video call" : "Audio call")
+            Text(calls.call?.isVideo ?? lastIsVideo ? "Video call" : "Audio call")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color("TextSecondary"))
                 .padding(.top, 6)
@@ -38,5 +39,8 @@ struct OutgoingView: View {
         .background(Color("Background"))
         .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)
+        .onChange(of: calls.call?.isVideo, initial: true) { _, new in
+            if let new { lastIsVideo = new }
+        }
     }
 }
