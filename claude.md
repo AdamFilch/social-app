@@ -113,7 +113,6 @@ Warnings are errors: `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` in the app, and `BUT
 | `codeql` | always | CodeQL `javascript-typescript`; results in the repo's Security tab. It does not fail on alerts |
 | `swift` | when Swift, Xcode project, xcconfig, Info.plist, `ButtercupKit/**` or `ci.yml` changed | macOS: app build with warnings as errors, then the `ButtercupKit` tests |
 | `logic-tests` | always | Fails if `ButtercupKit/Sources/**` changed without a change under `ButtercupKit/Tests/**` |
-| `codeql-swift` | same as `swift` | CodeQL `swift` with a manual `xcodebuild` build; does not fail on alerts |
 | `gate` | always | Fails if any job above failed or was cancelled; a skipped job counts as a pass |
 
 `main` is protected: `gate` is the only required check, the branch must be up to date, and `enforce_admins` is on, so nothing is pushed to `main` directly, not even by Adam or an agent using his credentials. Every change, PRD bookkeeping included, goes through a PR with a green `gate`. Renaming the `gate` job blocks every merge until branch protection is updated to match.

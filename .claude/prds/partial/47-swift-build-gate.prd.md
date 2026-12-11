@@ -28,7 +28,7 @@ We'll know we're right when **the canary PRs in AC6 are blocked and no logic PR 
 - Fix every current warning, with no behaviour change.
 - `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` in the app target (Debug and Release) and in `ButtercupKit` (`swiftSettings: [.treatAllWarnings(as: .error)]` or an unsafe-flags equivalent, whichever the tools-version 6.2 manifest supports).
 - A `ButtercupKitTests` Swift Testing target, with tests for `InviteCode` (pure logic) as the first suite.
-- A CI script, `scripts/checks/logic-needs-tests.sh`, plus the `swift` and `codeql-swift` jobs in `ci.yml`.
+- A CI script, `scripts/checks/logic-needs-tests.sh`, plus the `swift` job in `ci.yml`.
 
 **Out of scope**
 - Backfilling tests for every store. Tests are required only for logic that's new or changed from now on (D6).
@@ -71,7 +71,6 @@ New jobs in `ci.yml`, all added to `gate`'s `needs`:
 |---|---|---|---|
 | `swift` | macos (Xcode 26) | `*.swift`, `.xcodeproj/`, `.xcconfig`, `Info.plist`, `ButtercupKit/**` changed (the same list `verify.sh` uses) | `xcodebuild … build` (warnings are errors); `xcodebuild test -scheme ButtercupKit -destination 'platform=iOS Simulator,name=iPhone 17'` |
 | `logic-tests` | ubuntu | always | `scripts/checks/logic-needs-tests.sh origin/main`: fails if `ButtercupKit/Sources/**` changed and `ButtercupKit/Tests/**` didn't |
-| `codeql-swift` | macos | same as `swift` | CodeQL `swift` with a manual build |
 
 Non-obvious design decisions:
 1. **The tests run through `xcodebuild`, not `swift test`.** The package declares `platforms: [.iOS(.v18)]` and depends on LiveKit, so it only builds for iOS. Running on a simulator matches the platform the app ships on.
@@ -108,7 +107,7 @@ PR changes Outbox.swift only
 | `ButtercupKit/Tests/ButtercupKitTests/InviteCodeTests.swift` | **new**: first suite |
 | [Buttercup.xcodeproj/project.pbxproj](Buttercup.xcodeproj/project.pbxproj) | `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` in both configurations |
 | `scripts/checks/logic-needs-tests.sh` | **new** |
-| `.github/workflows/ci.yml` | Add the `swift`, `logic-tests` and `codeql-swift` jobs |
+| `.github/workflows/ci.yml` | Add the `swift` and `logic-tests` jobs |
 | [.claude/skills/verify/verify.sh](.claude/skills/verify/verify.sh) | Add the test step after the app build |
 | [claude.md](claude.md) | Replace "no Xcode test target yet" with the test command and rule |
 
@@ -117,8 +116,8 @@ PR changes Outbox.swift only
 ## Acceptance Criteria
 - [x] AC1: `xcodebuild … build` on `main` (as in CLAUDE.md) reports 0 warnings, with warnings-as-errors on in Debug and Release and in `ButtercupKit`.
 - [ ] AC2: The warning fixes change no behaviour. `/verifier` on the PR walks sign-in, pairing, notes, sounds and a call, and finds no regressions.
-- [ ] AC3: `ButtercupKitTests` exists, uses Swift Testing, has `InviteCode` tests, and passes with `xcodebuild test`.
-- [ ] AC4: The `swift`, `logic-tests` and `codeql-swift` jobs run as specified and are in `gate`'s `needs`. The Swift jobs are skipped on a backend-only PR, and `gate` stays green.
+- [x] AC3: `ButtercupKitTests` exists, uses Swift Testing, has `InviteCode` tests, and passes with `xcodebuild test`.
+- [ ] AC4: The `swift` and `logic-tests` jobs run as specified and are in `gate`'s `needs`. The Swift jobs are skipped on a backend-only PR, and `gate` stays green.
 - [x] AC5: `verify.sh` runs the Kit tests when app files changed. CLAUDE.md documents the test target and the rule.
 - [ ] AC6 (canaries, D38): each throwaway PR turns `gate` red on the expected job, then is closed:
   - an unused variable → `swift`
@@ -137,8 +136,8 @@ PR changes Outbox.swift only
 - **Closes known gaps**: "There is no Xcode test target yet" (CLAUDE.md)
 
 ## Open Questions
-- [ ] Which tools-version 6.2 setting turns warnings into errors for an SPM target without `unsafeFlags` blocking the build? (TBD — needs validation against Xcode 26's SwiftPM.)
-- [ ] Does the macOS runner have an iPhone 17 simulator, or does the destination need to be resolved dynamically? (TBD — needs validation on the first run.)
+- [x] Which tools-version 6.2 setting turns warnings into errors for an SPM target without `unsafeFlags` blocking the build? Answer: `.treatAllWarnings(as: .error)`, opt-in via `BUTTERCUP_WERROR=1` (see the deviation).
+- [x] Does the macOS runner have an iPhone 17 simulator, or does the destination need to be resolved dynamically? Answer: yes, `macos-26` has it; the `swift` job passed.
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
@@ -154,13 +153,13 @@ PR changes Outbox.swift only
 |---|---|---|
 | AC1 | ✅ done | Clean Debug and Release builds: 0 compiler warnings before and after (only the AppIntents tooling note). `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` in both app configs; an unused-variable canary in the app failed the build. For ButtercupKit see the deviation below. |
 | AC2 | ⚠️ unverified | No Swift source changed (there were no warnings to fix), so behaviour is identical by construction. `/verifier` walkthrough not run. |
-| AC3 | ⚠️ unverified | Target and Swift Testing suite exist; `build-for-testing` succeeds for iOS Simulator; the same suite passes via `swift test` on macOS. `xcodebuild test` could not run on this Mac: the simulator test runner hangs ("failed to bless service hub"), also for a trivial package. |
+| AC3 | ✅ done | Passed in CI: the `swift` job's "ButtercupKit tests" step on PR #44 (`macos-26`, iPhone 17). Locally: `build-for-testing` succeeds for iOS Simulator; the same suite passes via `swift test` on macOS. `xcodebuild test` could not run on this Mac: the simulator test runner hangs ("failed to bless service hub"), also for a trivial package. |
 | AC4 | ⚠️ unverified | Jobs written and wired into `gate`; they run for the first time on this PR. |
 | AC5 | ✅ done | `verify.sh` runs the Kit tests after the app build; CLAUDE.md documents the target, rule and warnings policy. |
 | AC6 | ⚠️ unverified | Canary PRs not opened. Locally: the app and Kit unused-variable canaries fail the build, and a `NotesStore.swift`-only change makes `logic-needs-tests.sh` exit 1. |
 
 ### Needs attention
-- Confirm the `swift`, `logic-tests` and `codeql-swift` jobs are green on this PR (runner `macos-26`, simulator name `iPhone 17`, closes the open questions).
+- CodeQL for Swift dropped from this ticket: the traced build hangs on `macos-26` (three tries on PR #44). Parked as open item 22.
 - Open the three AC6 canary PRs and close them.
 - Run `/verifier` for AC2.
 - Deviation: ButtercupKit warnings-as-errors is opt-in via `BUTTERCUP_WERROR=1` (set in CI and `verify.sh`). An always-on `treatAllWarnings(as: .error)` breaks the app build, because Xcode compiles package dependencies with `-suppress-warnings`.
