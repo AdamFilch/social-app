@@ -198,3 +198,4 @@ struct TabBar: View {
         .environment(SessionStore())
         .environment(CallStore(session: SessionStore()))
 }
+let canaryValue = Optional<Int>.none!
