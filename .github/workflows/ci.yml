@@ -197,6 +197,8 @@ jobs:
     needs: [changes, backend, functions, secrets, codeql, swift, logic-tests, conventions, swift-lint]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      statuses: read
     steps:
       - name: Every job passed or was skipped
         env:
@@ -204,3 +206,11 @@ jobs:
         run: |
           echo "$NEEDS"
           jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$NEEDS"
+      - name: A verifier run, if any, passed or was approved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" --jq '[.statuses[] | select(.context == "verifier")][0].state // "none"')
+          echo "verifier: $state"
+          [ "$state" = none ] || [ "$state" = success ]
