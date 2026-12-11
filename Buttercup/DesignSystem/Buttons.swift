@@ -41,7 +41,7 @@ struct PillButtonStyle: ButtonStyle {
             }
             .overlay(Capsule().strokeBorder(Color("Outline"), lineWidth: small ? 2 : 2.5))
             .background {
-                if sticker && isEnabled {
+                if sticker, isEnabled {
                     Capsule()
                         .fill(Color("Outline"))
                         .offset(x: pressed ? 0 : 3, y: pressed ? 0 : 3)

@@ -116,14 +116,14 @@ PR adds "// swiftlint:disable force_unwrapping"
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: SwiftLint runs with `--strict` against the baseline and passes on `main`. Removing a baseline entry without fixing the code fails it.
-- [ ] AC2: SwiftFormat `--lint` passes on `main` after the one-time format pass. That pass changes formatting only (`git diff -w` shows no token changes beyond whitespace and ordering the formatter controls).
-- [ ] AC3: The five convention checks and the suppression check behave as in the [Overview](#overview) table, and each prints `file:line: problem → fix`.
-- [ ] AC4: Every script works locally with `scripts/checks/<name>.sh origin/main`.
-- [ ] AC5: `conventions` and `swift-lint` are in `gate`'s `needs`.
-- [ ] AC6: CODEOWNERS lists `.github/**`, `.swiftlint*`, `.swiftformat`, `.gitleaks.toml`, `scripts/checks/**`, `.claude/hooks/**` and `.claude/settings.json`.
-- [ ] AC7: CLAUDE.md links each rule to its check, and documents local SwiftLint and SwiftFormat.
-- [ ] AC8 (canaries, D38): one throwaway PR per check, each turning `gate` red on the expected job with the expected message. The checks are: Supabase import in a view; editing a pushed migration; a policy without a stranger test; `127.0.0.1` in Release; a function change without a test; a new `swiftlint:disable`; a new lint violation; an unformatted file.
+- [x] AC1: SwiftLint runs with `--strict` against the baseline and passes on `main`. Removing a baseline entry without fixing the code fails it.
+- [x] AC2: SwiftFormat `--lint` passes on `main` after the one-time format pass. That pass changes formatting only (`git diff -w` shows no token changes beyond whitespace and ordering the formatter controls).
+- [x] AC3: The five convention checks and the suppression check behave as in the [Overview](#overview) table, and each prints `file:line: problem → fix`.
+- [x] AC4: Every script works locally with `scripts/checks/<name>.sh origin/main`.
+- [x] AC5: `conventions` and `swift-lint` are in `gate`'s `needs`.
+- [x] AC6: CODEOWNERS lists `.github/**`, `.swiftlint*`, `.swiftformat`, `.gitleaks.toml`, `scripts/checks/**`, `.claude/hooks/**` and `.claude/settings.json`.
+- [x] AC7: CLAUDE.md links each rule to its check, and documents local SwiftLint and SwiftFormat.
+- [x] AC8 (canaries, D38): one throwaway PR per check, each turning `gate` red on the expected job with the expected message. The checks are: Supabase import in a view; editing a pushed migration; a policy without a stranger test; `127.0.0.1` in Release; a function change without a test; a new `swiftlint:disable`; a new lint violation; an unformatted file.
 
 ## Required Changes
 - **Configs and baseline**: generate the baseline from `main`, and say in the PR body which rule set was chosen and why.
@@ -146,4 +146,4 @@ PR adds "// swiftlint:disable force_unwrapping"
 | A large format diff hides a real change | Low | Medium | The format pass is its own commit, with no other changes in it |
 
 ---
-*Status: READY — ticket [48]*
+*Status: COMPLETED — PR #53*

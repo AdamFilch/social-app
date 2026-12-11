@@ -15,6 +15,8 @@ concurrency:
 
 env:
   SUPABASE_CLI_VERSION: 2.121.0
+  SWIFTLINT_VERSION: 0.65.1
+  SWIFTFORMAT_VERSION: 0.64.8
   SUPABASE_EXCLUDE: studio,imgproxy,mailpit,logflare,vector,supavisor
 
 jobs:
@@ -157,9 +159,42 @@ jobs:
       - name: ButtercupKit logic changes need test changes
         run: scripts/checks/logic-needs-tests.sh origin/${{ github.base_ref || 'main' }}
 
+  conventions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run every convention check
+        run: |
+          base=origin/${{ github.base_ref || 'main' }}
+          fail=0
+          for check in migrations-immutable policy-needs-stranger-test config-environments function-needs-test no-new-suppressions; do
+            scripts/checks/$check.sh "$base" || fail=1
+          done
+          exit $fail
+
+  swift-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: SwiftLint (strict, against the baseline)
+        run: docker run --rm -v "$PWD:/work" -w /work ghcr.io/realm/swiftlint:$SWIFTLINT_VERSION swiftlint lint --strict --baseline .swiftlint-baseline.json
+      - name: SwiftFormat (lint only)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/swiftformat.zip" "https://github.com/nicklockwood/SwiftFormat/releases/download/$SWIFTFORMAT_VERSION/swiftformat_linux.zip"
+          unzip -q "$RUNNER_TEMP/swiftformat.zip" -d "$RUNNER_TEMP/swiftformat"
+          chmod +x "$RUNNER_TEMP"/swiftformat/*
+          "$RUNNER_TEMP"/swiftformat/swiftformat_linux --lint . || { echo "Not formatted → run swiftformat . and commit"; exit 1; }
+
   gate:
     if: always()
-    needs: [changes, backend, functions, secrets, codeql, swift, logic-tests]
+    needs: [changes, backend, functions, secrets, codeql, swift, logic-tests, conventions, swift-lint]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -10,7 +10,7 @@ struct TextSticker: View {
         let label = Text(text).font(font.font(size: size)).fontDesign(nil).lineLimit(1).minimumScaleFactor(0.2)
         let outline = size * 3.5 / 52
         ZStack {
-            ForEach(0..<24, id: \.self) { index in
+            ForEach(0 ..< 24, id: \.self) { index in
                 let angle = Double(index % 16) * .pi / 8
                 let radius = index < 16 ? outline : outline / 2
                 label
@@ -30,8 +30,8 @@ struct Checkerboard: View {
         Canvas { context, size in
             let square: CGFloat = 12
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color("Background")))
-            for row in 0..<Int((size.height / square).rounded(.up)) {
-                for column in 0..<Int((size.width / square).rounded(.up)) where (row + column).isMultiple(of: 2) {
+            for row in 0 ..< Int((size.height / square).rounded(.up)) {
+                for column in 0 ..< Int((size.width / square).rounded(.up)) where (row + column).isMultiple(of: 2) {
                     let tile = CGRect(x: CGFloat(column) * square, y: CGFloat(row) * square, width: square, height: square)
                     context.fill(Path(tile), with: .color(Color("Divider")))
                 }

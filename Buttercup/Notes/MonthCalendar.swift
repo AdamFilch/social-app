@@ -8,7 +8,7 @@ struct MonthCalendar: View {
               let last = calendar.date(byAdding: .day, value: -1, to: next) else { return [] }
         let first = NotesTab.weekStart(month)
         let count = (calendar.dateComponents([.day], from: first, to: NotesTab.weekStart(last)).day ?? 0) + 7
-        return (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
+        return (0 ..< count).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
     }
 
     let months: [Date]
@@ -80,9 +80,9 @@ struct MonthCalendar: View {
                             .accessibilityHidden(true)
                     }
                 }
-                ForEach(0..<days.count / 7, id: \.self) { row in
+                ForEach(0 ..< days.count / 7, id: \.self) { row in
                     GridRow {
-                        ForEach(days[row * 7..<row * 7 + 7], id: \.self) { day in
+                        ForEach(days[row * 7 ..< row * 7 + 7], id: \.self) { day in
                             cell(day, month: month, notes: rows)
                         }
                     }

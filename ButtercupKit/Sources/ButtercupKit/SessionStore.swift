@@ -140,10 +140,10 @@ public final class SessionStore {
     }
 
     #if DEBUG
-    public func signIn(email: String, password: String) async throws {
-        try await client.auth.signIn(email: email, password: password)
-        await refresh()
-    }
+        public func signIn(email: String, password: String) async throws {
+            try await client.auth.signIn(email: email, password: password)
+            await refresh()
+        }
     #endif
 
     public func saveName(_ name: String, tint: String) async throws {

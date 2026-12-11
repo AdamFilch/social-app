@@ -1,0 +1,28 @@
+included:
+  - Buttercup
+  - ButtercupKit/Sources
+  - ButtercupKit/Tests
+opt_in_rules:
+  - empty_count
+  - empty_string
+  - explicit_init
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - last_where
+  - multiline_parameters
+  - sorted_first_last
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - vertical_whitespace_closing_braces
+custom_rules:
+  kit_only_network_imports:
+    name: "Supabase and LiveKit stay in ButtercupKit"
+    regex: '^\s*import\s+(Supabase|LiveKit)\b'
+    included: 'Buttercup/.*\.swift'
+    message: "Don't import Supabase or LiveKit in the app target. Go through a ButtercupKit store (CLAUDE.md, Layout)."
+    severity: error
+trailing_comma:
+  mandatory_comma: true
+opening_brace:
+  ignore_multiline_statement_conditions: true
