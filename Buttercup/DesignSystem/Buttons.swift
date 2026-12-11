@@ -78,3 +78,35 @@ struct IconCircleButton: View {
         .accessibilityLabel(label)
     }
 }
+
+struct CallControlButton: View {
+    enum Style { case frosted, active, end }
+
+    let symbol: String
+    let label: String
+    var style = Style.frosted
+    var size: CGFloat = 56
+    var tint = Color("TextPrimary")
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size >= 72 ? 30 : size == 56 ? 26 : 22, weight: .semibold))
+                .foregroundStyle(style == .frosted ? tint : Color(style == .active ? "OnAccent" : "OnDanger"))
+                .frame(width: size, height: size)
+                .background {
+                    switch style {
+                    case .frosted: Frost(shape: Circle())
+                    case .active: Circle().fill(Color("Accent"))
+                    case .end: Circle().fill(Color("Danger"))
+                    }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableButtonStyle())
+        .opacity(isEnabled ? 1 : 0.4)
+        .accessibilityLabel(label)
+    }
+}

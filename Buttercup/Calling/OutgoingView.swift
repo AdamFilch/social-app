@@ -6,23 +6,37 @@ struct OutgoingView: View {
     @Environment(CallStore.self) private var calls
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 0) {
             Spacer()
-            Avatar(profile: session.partner, size: 120)
+            Avatar(profile: session.partner, size: 128)
             Text("Calling \(session.partner?.displayName ?? "")…")
-                .font(.title2.weight(.heavy))
+                .font(.title.weight(.heavy))
+                .foregroundStyle(Color("TextPrimary"))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.top, 20)
+            Text(calls.call?.isVideo == true ? "Video call" : "Audio call")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color("TextSecondary"))
+                .padding(.top, 6)
             Spacer()
-            Button(role: .destructive) {
-                Task { await calls.end() }
-            } label: {
-                Label("Cancel", systemImage: "phone.down.fill").frame(maxWidth: .infinity)
+            Spacer()
+            VStack(spacing: 8) {
+                CallControlButton(symbol: "phone.down.fill", label: "Cancel", style: .end, size: 72) {
+                    Task { await calls.end() }
+                }
+                Text("Cancel")
+                    .font(.caption.bold())
+                    .foregroundStyle(Color("TextPrimary"))
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .accessibilityHidden(true)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color("Danger"))
-            .controlSize(.large)
-            .padding(24)
+            .padding(.bottom, 32)
         }
+        .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color("Background"))
+        .environment(\.colorScheme, .dark)
+        .preferredColorScheme(.dark)
     }
 }

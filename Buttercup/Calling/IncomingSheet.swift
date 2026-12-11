@@ -5,31 +5,63 @@ struct IncomingSheet: View {
     @Environment(SessionStore.self) private var session
     @Environment(CallStore.self) private var calls
 
+    private var isVideo: Bool { calls.call?.isVideo == true }
+
     var body: some View {
-        VStack(spacing: 16) {
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+        }
+        .presentationDetents([.medium])
+        .presentationCornerRadius(28)
+        .presentationBackground(Color("Surface"))
+        .presentationDragIndicator(.hidden)
+        .interactiveDismissDisabled()
+    }
+
+    private var content: some View {
+        VStack(spacing: 0) {
             Avatar(profile: session.partner, size: 88)
             Text("\(session.partner?.displayName ?? "") is calling")
                 .font(.title2.weight(.heavy))
-            Label(calls.call?.isVideo == true ? "Video" : "Audio", systemImage: calls.call?.isVideo == true ? "video.fill" : "phone.fill")
-                .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
-                Button(role: .destructive) {
-                    Task { await calls.end() }
-                } label: {
-                    Label("Decline", systemImage: "phone.down.fill").frame(maxWidth: .infinity)
+                .foregroundStyle(Color("TextPrimary"))
+                .multilineTextAlignment(.center)
+                .padding(.top, 14)
+            Text(isVideo ? "Video call" : "Audio call")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color("TextSecondary"))
+                .padding(.top, 4)
+            HStack(spacing: 56) {
+                captioned("Decline") {
+                    CallControlButton(symbol: "phone.down.fill", label: "Decline", style: .end, size: 72) {
+                        Task { await calls.end() }
+                    }
                 }
-                .tint(Color("Danger"))
-                Button {
-                    Task { await calls.answer() }
-                } label: {
-                    Label("Answer", systemImage: "phone.fill").frame(maxWidth: .infinity)
+                captioned("Answer") {
+                    CallControlButton(
+                        symbol: isVideo ? "video.fill" : "phone.fill",
+                        label: "Answer",
+                        style: .active,
+                        size: 72
+                    ) {
+                        Task { await calls.answer() }
+                    }
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .padding(.top, 24)
         }
         .padding(24)
-        .presentationDetents([.medium])
-        .interactiveDismissDisabled()
+        .frame(maxWidth: .infinity)
+    }
+
+    private func captioned(_ caption: String, @ViewBuilder button: () -> some View) -> some View {
+        VStack(spacing: 8) {
+            button()
+            Text(caption)
+                .font(.caption.bold())
+                .foregroundStyle(Color("TextPrimary"))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .accessibilityHidden(true)
+        }
     }
 }
