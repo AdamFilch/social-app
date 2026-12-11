@@ -149,4 +149,4 @@ Use two simulators: `adam@example.com` and `partner@example.com`, with the backe
 - With a phone plus a simulator: answer a call and watch the caller's cross-fade into the in-call screen, compare the in-call bar against `main` (AC4, AC6), and run VoiceOver over Cancel / Decline / Answer (AC7).
 - The iPhone 17 Pro simulator draws the app dark even on `main` with the system set to light and no `appearance` stored; worth a look if light mode matters on it.
 
-*Status: PARTIAL*
+*Status: PARTIAL — PR #55*
