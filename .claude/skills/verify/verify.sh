@@ -33,8 +33,10 @@ if grep -qE '\.swift$|\.xcodeproj/|\.xcconfig$|Info\.plist$' <<<"$changed"; then
   step "app build"
   xcodebuild -project Buttercup.xcodeproj -scheme Buttercup -configuration Debug \
     -destination 'platform=iOS Simulator,name=iPhone 17' build -quiet
+  step "ButtercupKit tests"
+  (cd ButtercupKit && BUTTERCUP_WERROR=1 xcodebuild -scheme ButtercupKit -destination 'platform=iOS Simulator,name=iPhone 17' test -quiet)
 else
-  step "app build: skipped, no app changes"
+  step "app build and Kit tests: skipped, no app changes"
 fi
 
 printf '\nAll checks passed.\n'
