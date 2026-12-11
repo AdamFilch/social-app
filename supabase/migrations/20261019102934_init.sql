@@ -415,3 +415,4 @@ create policy "notes bucket select own or partner" on storage.objects for select
   );
 
 alter publication supabase_realtime add table public.notes, public.items, public.checkins, public.calls;
+-- canary
