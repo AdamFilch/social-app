@@ -109,7 +109,7 @@ struct WeekStrip: View {
     }
 
     private func days(of week: Date) -> [Date] {
-        (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: week) }
+        (0 ..< 7).compactMap { calendar.date(byAdding: .day, value: $0, to: week) }
     }
 
     private func dayNotes(_ day: Date, week: Date) -> [NoteRecord]? {

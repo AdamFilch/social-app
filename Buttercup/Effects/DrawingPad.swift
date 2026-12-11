@@ -65,7 +65,7 @@ private struct PadCanvas: UIViewRepresentable {
         return canvas
     }
 
-    func updateUIView(_ canvas: PKCanvasView, context: Context) {}
+    func updateUIView(_: PKCanvasView, context _: Context) {}
 
     static func dismantleUIView(_ canvas: PKCanvasView, coordinator: Coordinator) {
         coordinator.picker.setVisible(false, forFirstResponder: canvas)

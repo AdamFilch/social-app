@@ -1,5 +1,5 @@
-import Testing
 @testable import ButtercupKit
+import Testing
 
 struct InviteCodeTests {
     @Test(arguments: ["K7MQ2P", "k7m-q2p", "K7M Q2P", "  K7M-Q2P\n", "buttercup://invite/K7MQ2P"])

@@ -26,6 +26,7 @@ public final class CallStore: NSObject {
     public var showsCallScreen: Bool {
         (phase == .outgoing && call != nil) || [.connecting, .active, .reconnecting].contains(phase)
     }
+
     public var videoSource: ((BufferCapturer) -> Void)?
     public var videoStop: (() -> Void)?
 
@@ -47,8 +48,8 @@ public final class CallStore: NSObject {
         try? await channel.subscribeWithError()
         for await change in changes {
             let row: Call? = switch change {
-            case .insert(let action): try? action.decodeRecord(as: Call.self, decoder: AnyJSON.decoder)
-            case .update(let action): try? action.decodeRecord(as: Call.self, decoder: AnyJSON.decoder)
+            case let .insert(action): try? action.decodeRecord(as: Call.self, decoder: AnyJSON.decoder)
+            case let .update(action): try? action.decodeRecord(as: Call.self, decoder: AnyJSON.decoder)
             default: nil
             }
             if let row { await apply(row) }
@@ -147,8 +148,8 @@ public final class CallStore: NSObject {
 
     public func flipCamera() async {
         #if !targetEnvironment(simulator)
-        front.toggle()
-        if cameraOn { await setCamera(true) }
+            front.toggle()
+            if cameraOn { await setCamera(true) }
         #endif
     }
 
@@ -177,7 +178,8 @@ public final class CallStore: NSObject {
 
     private func apply(_ row: Call) async {
         if row.status == "ringing", row.calleeId == session.me?.id,
-           phase == .idle || (phase == .outgoing && call == nil) {
+           phase == .idle || (phase == .outgoing && call == nil)
+        {
             call = row
             phase = .incoming
             return

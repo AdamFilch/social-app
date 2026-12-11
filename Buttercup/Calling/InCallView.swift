@@ -192,8 +192,7 @@ struct InCallView: View {
                     corner = target
                     drag = .zero
                 }
-            }, including: medium || panel ? .subviews : .all
-        )
+            }, including: medium || panel ? .subviews : .all)
         .offset(medium ? .zero : drag)
         .id(reduceMotion ? AnyHashable(shown) : AnyHashable(0))
         .transition(.opacity)

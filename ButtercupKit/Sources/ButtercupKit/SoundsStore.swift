@@ -74,7 +74,7 @@ public final class SoundsStore {
             let task = Task {
                 let channel = client.channel("sounds")
                 let changes = channel.postgresChange(AnyAction.self, schema: "public", table: "sounds")
-                while (try? await channel.subscribeWithError()) == nil, !Task.isCancelled {
+                while await (try? channel.subscribeWithError()) == nil, !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(5))
                 }
                 continuation.yield()
