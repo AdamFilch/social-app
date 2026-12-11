@@ -1,0 +1,7 @@
+/.github/** @AdamFilch
+/.swiftlint* @AdamFilch
+/.swiftformat @AdamFilch
+/.gitleaks.toml @AdamFilch
+/scripts/checks/** @AdamFilch
+/.claude/hooks/** @AdamFilch
+/.claude/settings.json @AdamFilch

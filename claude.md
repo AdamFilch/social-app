@@ -34,7 +34,7 @@ Prereqs: `brew install supabase/tap/supabase livekit livekit-cli deno`, Docker D
 | Function tests (needs the two above running) | `supabase status -o env > supabase/functions/tests/.env && deno test --allow-net --allow-env --allow-read --env-file=supabase/functions/tests/.env supabase/functions/tests/` |
 | Deploy to hosted | `supabase db push` (project `nxqcwchrigseounzkvvz`) |
 
-Schema changes always go in a new migration; never edit one that has been pushed. The database password and service-role key live only in the shell environment (`SUPABASE_DB_PASSWORD`) and are never committed.
+Schema changes always go in a new migration; never edit one that has been pushed (enforced by `scripts/checks/migrations-immutable.sh`). The database password and service-role key live only in the shell environment (`SUPABASE_DB_PASSWORD`) and are never committed.
 
 Edge Functions live in `supabase/functions/` (shared helpers in `_shared/`). Local LiveKit values sit in the gitignored `supabase/functions/.env`; hosted values are set with `supabase secrets set`. `supabase db reset` restarts the containers; `supabase functions serve` reconnects on its own, but its first requests can return 502 for a few seconds.
 
@@ -44,7 +44,7 @@ Backend tickets are verified with `supabase db reset && supabase test db && supa
 
 Needs Xcode 26 and an iOS 26 Simulator, plus an iOS 18 runtime to check the minimum version. Start the backend first (`supabase status`, then `supabase start` if it's down).
 
-The **Debug** configuration points at the local stack (`SUPABASE_URL = http://127.0.0.1:54321` from `Config/Debug.xcconfig`, and the local demo anon key as a build setting in `Buttercup.xcodeproj`; both are read through `Buttercup/Info.plist`). **Release** points at the hosted project. Don't swap these values in a commit.
+The **Debug** configuration points at the local stack (`SUPABASE_URL = http://127.0.0.1:54321` from `Config/Debug.xcconfig`, and the local demo anon key as a build setting in `Buttercup.xcodeproj`; both are read through `Buttercup/Info.plist`). **Release** points at the hosted project. Don't swap these values in a commit (enforced by `scripts/checks/config-environments.sh`).
 
 | Task | Command |
 | --- | --- |
@@ -92,13 +92,28 @@ Run the loop in this order and stop at the first failure:
 
 What to add with a change:
 
-- A new table, policy or RPC gets pgTAP cases next to the existing ones in `supabase/tests/database/`. Cover the paired user, the partner and `stranger@example.com` (who must be denied).
-- A new or changed Edge Function gets cases in `supabase/functions/tests/`. Use the `signIn`, `call` and `reset` helpers in `calls.test.ts`.
+- A new table, policy or RPC gets pgTAP cases next to the existing ones in `supabase/tests/database/`. Cover the paired user, the partner and `stranger@example.com` (who must be denied). Enforced by `scripts/checks/policy-needs-stranger-test.sh`.
+- A new or changed Edge Function gets cases in `supabase/functions/tests/`. Use the `signIn`, `call` and `reset` helpers in `calls.test.ts`. Enforced by `scripts/checks/function-needs-test.sh`.
 - New fixture data goes in `supabase/seed.sql` with fixed UUIDs, so tests can refer to it.
 
-`ButtercupKit` has a Swift Testing target, `ButtercupKit/Tests/ButtercupKitTests`. Run it with `cd ButtercupKit && BUTTERCUP_WERROR=1 xcodebuild test -scheme ButtercupKit -destination 'platform=iOS Simulator,name=iPhone 17'` (the package is iOS-only, so `swift test` won't work). A change under `ButtercupKit/Sources/` needs a change under `ButtercupKit/Tests/`; `scripts/checks/logic-needs-tests.sh` enforces it in CI. SwiftUI views under `Buttercup/` need no tests; check them by building and a manual simulator run.
+`ButtercupKit` has a Swift Testing target, `ButtercupKit/Tests/ButtercupKitTests`. Run it with `cd ButtercupKit && BUTTERCUP_WERROR=1 xcodebuild test -scheme ButtercupKit -destination 'platform=iOS Simulator,name=iPhone 17'` (the package is iOS-only, so `swift test` won't work). A change under `ButtercupKit/Sources/` needs a change under `ButtercupKit/Tests/`; `scripts/checks/logic-needs-tests.sh` enforces it in CI. SwiftUI views under `Buttercup/` need no tests, and must not `import Supabase` or `import LiveKit` (SwiftLint rule `kit_only_network_imports`: go through a `ButtercupKit` store); check them by building and a manual simulator run.
 
 Warnings are errors: `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` in the app, and `BUTTERCUP_WERROR=1` turns on `treatAllWarnings(as: .error)` for `ButtercupKit` (see `Package.swift`). The env var exists because Xcode builds package dependencies with `-suppress-warnings`, which conflicts with an always-on setting, so the Kit's own warnings only show in the Kit build above. Fix a new warning; don't suppress it.
+
+## Lint and convention checks
+
+SwiftLint (`--strict`, config `.swiftlint.yml`) and SwiftFormat (`.swiftformat`) run on every PR. Existing lint violations are frozen in `.swiftlint-baseline.json`, which may only shrink: new code must be clean, and a new rule's existing violations go into the baseline in the same PR. Never add `swiftlint:disable`, `swiftformat:disable`, `gitleaks:allow`, `deno-lint-ignore` or `@ts-ignore`; `scripts/checks/no-new-suppressions.sh` fails the PR.
+
+Local setup: `brew install swiftlint swiftformat` (CI pins SwiftLint 0.65.1 and SwiftFormat 0.64.8, see `ci.yml`).
+
+| Task | Command |
+| --- | --- |
+| Lint | `swiftlint lint --strict --baseline .swiftlint-baseline.json` |
+| Format | `swiftformat .` (CI runs `swiftformat --lint .`) |
+| Shrink the baseline after fixing violations | `swiftlint lint --write-baseline .swiftlint-baseline.json` |
+| Convention checks | `scripts/checks/<name>.sh origin/main` for `migrations-immutable`, `policy-needs-stranger-test`, `config-environments`, `function-needs-test`, `no-new-suppressions` |
+
+`.github/CODEOWNERS` lists the guardrail files (CI, lint configs, `.gitleaks.toml`, `scripts/checks/`, `.claude/hooks/`) for visibility.
 
 ## CI
 
@@ -112,6 +127,8 @@ Warnings are errors: `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` in the app, and `BUT
 | `secrets` | always | gitleaks over the full history of the PR, with `.gitleaks.toml` |
 | `codeql` | always | CodeQL `javascript-typescript`; results in the repo's Security tab. It does not fail on alerts |
 | `swift` | when Swift, Xcode project, xcconfig, Info.plist, `ButtercupKit/**` or `ci.yml` changed | macOS: app build with warnings as errors, then the `ButtercupKit` tests |
+| `conventions` | always | The five convention scripts and the suppression check in `scripts/checks/` |
+| `swift-lint` | always | SwiftLint (Docker image) against the baseline, then `swiftformat --lint` |
 | `logic-tests` | always | Fails if `ButtercupKit/Sources/**` changed without a change under `ButtercupKit/Tests/**` |
 | `gate` | always | Fails if any job above failed or was cancelled; a skipped job counts as a pass |
 
