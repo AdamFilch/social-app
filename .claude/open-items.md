@@ -19,4 +19,4 @@ Everything still open across the project: unanswered questions, spikes, TBDs and
 | 22 | Any PR can rewrite the `gate` job or `.gitleaks.toml` under `pull_request`, because the PR's own copy of the workflow and config is what runs | Known gap | [46] review | Closed by [49] / [50] |
 | 23 | CodeQL uploads its results but `gate` does not fail on new alerts | Parked | [46] review | — |
 | 22 | CodeQL for Swift: tracing the `xcodebuild` build hangs 25+ min on `macos-26` (untraced build 1.5 min), even with resolved packages, a prebuild and no sandbox/macro validation. Retry when CodeQL supports Xcode 26 builds; add a `codeql-swift` job to `gate` | Parked feature | [47] PR #44 CI runs | — |
-| 24 | [31] unverified on the Simulator: the caller's cross-fade into the in-call screen and the in-call bar compared with `main` (AC4, AC6), VoiceOver over Cancel / Decline / Answer (AC7), the iOS 18 runtime (AC8) | TBD | [31] Implementation Status | [31] moving to completed |
+| 24 | [31] unverified: VoiceOver over Cancel / Decline / Answer (AC7) and the iOS 18 runtime (AC8) | TBD (device check) | [31] Implementation Status | [31] moving to completed |

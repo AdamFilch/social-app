@@ -138,15 +138,15 @@ Use two simulators: `adam@example.com` and `partner@example.com`, with the backe
 | AC1 | ✅ done | Audio as adam on iPhone 17 Pro (iOS 26.0): dark full screen, 128 pt avatar, "Calling Partner…", "Audio call", 72 pt Danger circle captioned "Cancel". The simulator was set to light, but this simulator draws the app dark on `main` too, so the light-mode contrast was effectively checked on the incoming sheet instead (see Needs attention) |
 | AC2 | ✅ done | Cancel set the newest row to `video` / `cancelled` and the screen faded back to the Calling tab, whose Recent calls showed "Cancelled" |
 | AC3 | ✅ done | partner on a second simulator (iPhone 17, light): Surface sheet with rounded top corners, "Adam is calling", "Video call", captioned Decline (Danger) and Answer (Accent) |
-| AC4 | ⚠️ partial | Decline set the row to `declined` on both sides. In a new call Answer moved the row to accepted, but the media leg failed with "Couldn't reach Adam" (two simulators on one Mac can't call each other, see CLAUDE.md), so the caller's outgoing → in-call cross-fade wasn't seen. Both screens are always dark, so there is no light frame to flash |
+| AC4 | ✅ done | Decline set the row to `declined` on both sides. Answer reached the in-call screen in both directions. The first verifier run (f077768) caught one light frame mid cross-fade on a light-mode caller: the Calling tab showed through both fading screens. Fixed in e24d348 with a black backdrop under both call screens in `ContentView`. Re-verified on e24d348 in both directions: the mid-fade frames measure 80–82 mean brightness, darker than either screen (outgoing 86, in-call about 90), where the first run measured 97–100 |
 | AC5 | ✅ done | Video call: Answer is `video.fill` and both screens read "Video call"; audio call: Answer is `phone.fill` |
-| AC6 | ✅ done (by code) | `CallControlButton` moved unchanged; the only edit is the symbol size, `size >= 72 ? 30 : size == 56 ? 26 : 22`, which leaves the in-call 56 pt and 44 pt circles as before. No before/after in-call screenshots: the in-call screen can't be reached with two simulators |
+| AC6 | ✅ done | Verifier on e24d348: the in-call bar matches `main` (591eee1) byte for byte on both phones, 0 of 964 800 bytes differ |
 | AC7 | ⚠️ partial | At AX5 nothing clips on either screen: the incoming title wraps to two lines, circles stay 72 pt, captions stop at accessibility1 (they reached the sheet's bottom edge before that cap). Captions are `.accessibilityHidden(true)` and each button carries its label; VoiceOver itself was not listened to |
 | AC8 | ⚠️ unverified | Build check passes with warnings as errors; SwiftLint and SwiftFormat are clean. No iOS 18 simulator runtime is installed |
 
 ### Needs attention
 - Install an iOS 18 runtime and open both screens on it (AC8).
-- With a phone plus a simulator: answer a call and watch the caller's cross-fade into the in-call screen, compare the in-call bar against `main` (AC4, AC6), and run VoiceOver over Cancel / Decline / Answer (AC7).
+- On a phone, run VoiceOver over Cancel / Decline / Answer (AC7).
 - The iPhone 17 Pro simulator draws the app dark even on `main` with the system set to light and no `appearance` stored; worth a look if light mode matters on it.
 
 *Status: PARTIAL — PR #55*
