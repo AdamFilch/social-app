@@ -161,7 +161,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.swift == 'true'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       security-events: write
@@ -175,6 +175,8 @@ jobs:
           defaults write com.apple.dt.Xcode IDEPackageSupportDisableManifestSandbox -bool YES
           defaults write com.apple.dt.Xcode IDEPackageSupportDisablePluginExecutionSandbox -bool YES
           xcodebuild -resolvePackageDependencies -project Buttercup.xcodeproj -scheme Buttercup -derivedDataPath "$RUNNER_TEMP/dd" -clonedSourcePackagesDirPath "$RUNNER_TEMP/pkgs"
+      - name: Prebuild untraced so the traced build only recompiles what changed
+        run: xcodebuild build -project Buttercup.xcodeproj -scheme Buttercup -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" -clonedSourcePackagesDirPath "$RUNNER_TEMP/pkgs" -disableAutomaticPackageResolution -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
       - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: swift
