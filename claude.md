@@ -115,6 +115,21 @@ Local setup: `brew install swiftlint swiftformat` (CI pins SwiftLint 0.65.1 and 
 
 `.github/CODEOWNERS` lists the guardrail files (CI, lint configs, `.gitleaks.toml`, `scripts/checks/`, `.claude/hooks/`) for visibility.
 
+## Guardrails
+
+`.claude/settings.json` (committed, itself a guardrail file) makes Claude Code enforce these rules while it works. CI stays the final gate; the hooks only find problems sooner.
+
+| Hook | What it does |
+| --- | --- |
+| `post-edit-lint.sh` (PostToolUse) | Formats and lints each edited `*.swift` (SwiftFormat, SwiftLint against the baseline) and `supabase/functions/**/*.ts` (`deno fmt`, `deno lint`); violations come back to Claude |
+| `stop-gate.sh` (Stop) | Skips turns with no changes. Otherwise runs SwiftLint and SwiftFormat on changed Swift files, `scripts/checks/*.sh origin/main`, `supabase test db` when `supabase/` changed and the stack is up, and `deno check` and `deno lint` when functions changed. Red blocks the stop, up to 3 times per session, then it is allowed with a message to report the failures |
+| `guard-guardrails.sh` (PreToolUse) | Asks Adam before Claude edits a guardrail file (the `.github/CODEOWNERS` list) |
+| `guard-migrations.sh` (PreToolUse) | Blocks editing a migration already on `origin/main` |
+
+`permissions.deny` blocks `gh pr merge`, merges through `gh api`, pushes to `main` and force pushes. Adam merges in GitHub.
+
+Tools: `brew install swiftlint swiftformat deno jq`. A missing tool prints an install hint and the hook skips its checks.
+
 ## CI
 
 `.github/workflows/ci.yml` runs on every PR into `main` and every push to `main`, on Linux runners:

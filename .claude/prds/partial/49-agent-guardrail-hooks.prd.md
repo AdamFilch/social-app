@@ -120,12 +120,12 @@ Edit .swiftlint.yml
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: Editing a Swift file with a lint violation makes PostToolUse return the violation to Claude. A clean edit is silent.
-- [ ] AC2: The Stop gate skips turns with no edits, blocks a red stop with the failures, and allows the 4th red stop with a "report unresolved failures" message. The counter is per session.
-- [ ] AC3: Editing any guardrail path triggers a permission prompt naming the file. Editing a normal file doesn't.
+- [x] AC1: Editing a Swift file with a lint violation makes PostToolUse return the violation to Claude. A clean edit is silent.
+- [x] AC2: The Stop gate skips turns with no edits, blocks a red stop with the failures, and allows the 4th red stop with a "report unresolved failures" message. The counter is per session.
+- [x] AC3: Editing any guardrail path triggers a permission prompt naming the file. Editing a normal file doesn't.
 - [ ] AC4: `gh pr merge`, a merge through `gh api`, and pushes to `main` are denied inside Claude.
-- [ ] AC5: `guard-migrations.sh` still blocks editing a pushed migration, now from the committed settings.
-- [ ] AC6: A missing tool prints an install hint and doesn't break the session.
+- [x] AC5: `guard-migrations.sh` still blocks editing a pushed migration, now from the committed settings.
+- [x] AC6: A missing tool prints an install hint and doesn't break the session.
 - [ ] AC7 (canaries, D38): in a scratch session, recorded in the PR body:
   - a planted lint error triggers the PostToolUse feedback
   - a failing pgTAP test is blocked three times, then allowed with the flag
@@ -149,4 +149,19 @@ Edit .swiftlint.yml
 | Prompt fatigue on guardrail edits | Low | Medium | The guardrail list is narrow, and only rule PRs touch it |
 
 ---
-*Status: READY — ticket [49]*
+*Status: PARTIAL — PR #PRNUM*
+
+## Implementation Status
+| AC | Status | Evidence / notes |
+|---|---|---|
+| AC1 | ✅ done | Planted force-unwrap and short names returned 5 violations with exit 2; a clean file exited 0 silently |
+| AC2 | ✅ done | Clean tree on origin/main skipped with exit 0; failing pgTAP canary exited 2 three times, then 0 with the report message; a second session id started at block 1 |
+| AC3 | ✅ done | `.github/workflows/ci.yml` returns `permissionDecision: "ask"` naming the file; `README.md` is silent. Run against the script, not a live prompt |
+| AC4 | ⚠️ unverified | Rules are in `permissions.deny`, and a `claude -p` session cited `Bash(gh pr merge*)`, `Bash(git push origin main*)` and `Bash(git push * main)` when refusing; the refusal was also under plan mode and the auto classifier, so the deny rules were not isolated. `gh api *merge*` and `git push --force*` not exercised |
+| AC5 | ✅ done | `guard-migrations.sh` registered in `settings.json` exits 2 on a pushed migration |
+| AC6 | ✅ done | With `swiftlint` removed from PATH the hook printed an install hint and exited 0 |
+| AC7 | ⚠️ unverified | Lint and pgTAP canaries proven (AC1, AC2); ci.yml prompt proven at hook-output level only; `gh pr merge 1` not run (see AC4) |
+
+### Needs attention
+- In a fresh interactive session, confirm `gh pr merge 1` is denied and an edit to `.github/workflows/ci.yml` shows the permission prompt, then tick AC4 and AC7.
+
