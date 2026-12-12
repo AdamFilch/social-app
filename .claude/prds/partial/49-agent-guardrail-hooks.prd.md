@@ -149,7 +149,7 @@ Edit .swiftlint.yml
 | Prompt fatigue on guardrail edits | Low | Medium | The guardrail list is narrow, and only rule PRs touch it |
 
 ---
-*Status: PARTIAL — PR #PRNUM*
+*Status: PARTIAL — PR #57*
 
 ## Implementation Status
 | AC | Status | Evidence / notes |
