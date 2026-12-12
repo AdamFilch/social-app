@@ -62,6 +62,11 @@ We'll know we're right when **canaries in AC7 behave as specified and agent PRs 
 | D24 | Admin bypass | `enforce_admins` on | Agents act as Adam | User |
 | D25 | Stop-gate loop | Block up to 3 times per session, then allow the stop with a flag | More self-fixing, with a hard ceiling | User |
 | D38 | Proof | Every gate is shown to fail or prompt on a canary | A check never seen firing proves nothing | Claude — straightforward |
+| D41 | Stop-gate trigger | Runs only when the working tree is dirty or PostToolUse marked an edit this turn; the branch diff only picks which checks run (supersedes the "merge base" wording in D13 and the Overview) | A Q&A turn on a clean feature branch must stay free | User (fix-up after review) |
+| D42 | Stop-gate counter | Up to 3 consecutive blocks per session; a green stop resets it (replaces D25's per-session total) | A later regression gets a fresh budget | User (fix-up after review) |
+| D43 | Bash guard | PreToolUse Bash hook asks for commands that write to guardrail or migration paths or run `--write-baseline`; `.claude/settings.local.json` is a guarded path | Shell writes bypass the Edit-tool guard | User (fix-up after review) |
+| D44 | Hook self-test | `scripts/checks/hooks-selftest.sh` runs in the `conventions` job | A guard nobody tests silently rots | User (fix-up after review) |
+| D45 | Subagents and paths | `SubagentStop` runs the same gate; hooks resolve the repo from the file's directory or the input `cwd`; guards fail closed without `jq`; deny rules cover `*:main`, `+refspec`, trailing `--force`/`-f`, `gh * pr merge`, `gh api *Merge*`; gate lists files with `git status --porcelain -uall -z`; convention checks run on a snapshot of the working tree; no `deno fmt` on edit | Gaps found by the verifier | Claude — straightforward |
 | D40 | Hook home | Committed `.claude/settings.json`, not `settings.local.json` | Hooks must apply to every session and clone, and are themselves guardrail files | Claude — straightforward |
 
 ## Overview
@@ -120,13 +125,15 @@ Edit .swiftlint.yml
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: Editing a Swift file with a lint violation makes PostToolUse return the violation to Claude. A clean edit is silent.
-- [ ] AC2: The Stop gate skips turns with no edits, blocks a red stop with the failures, and allows the 4th red stop with a "report unresolved failures" message. The counter is per session.
-- [ ] AC3: Editing any guardrail path triggers a permission prompt naming the file. Editing a normal file doesn't.
-- [ ] AC4: `gh pr merge`, a merge through `gh api`, and pushes to `main` are denied inside Claude.
-- [ ] AC5: `guard-migrations.sh` still blocks editing a pushed migration, now from the committed settings.
-- [ ] AC6: A missing tool prints an install hint and doesn't break the session.
-- [ ] AC7 (canaries, D38): in a scratch session, recorded in the PR body:
+- [x] AC1: Editing a Swift file with a lint violation makes PostToolUse return the violation to Claude. A clean edit is silent.
+- [x] AC2: The Stop gate skips turns with no edits, blocks a red stop with the failures, and allows the 4th red stop with a "report unresolved failures" message. The counter is per session.
+- [x] AC3: Editing any guardrail path triggers a permission prompt naming the file. Editing a normal file doesn't.
+- [x] AC4: `gh pr merge`, a merge through `gh api`, and pushes to `main` are denied inside Claude.
+- [x] AC5: `guard-migrations.sh` still blocks editing a pushed migration, now from the committed settings.
+- [x] AC6: A missing tool prints an install hint and doesn't break the session; the guards fail closed (exit 2) when `jq` is missing.
+- [x] AC8: Hooks work from any worktree: a guardrail or pushed-migration path in another worktree is guarded, the Stop gate also fires for subagents (`SubagentStop`), and untracked new folders and uncommitted convention violations are caught.
+- [x] AC9: `scripts/checks/hooks-selftest.sh` passes and runs in the `conventions` job.
+- [x] AC7 (canaries, D38): in a scratch session, recorded in the PR body:
   - a planted lint error triggers the PostToolUse feedback
   - a failing pgTAP test is blocked three times, then allowed with the flag
   - an edit to `.github/workflows/ci.yml` prompts
@@ -149,4 +156,17 @@ Edit .swiftlint.yml
 | Prompt fatigue on guardrail edits | Low | Medium | The guardrail list is narrow, and only rule PRs touch it |
 
 ---
-*Status: READY — ticket [49]*
+*Status: COMPLETED — PR #57*
+
+## Implementation Status
+| AC | Status | Evidence / notes |
+|---|---|---|
+| AC1 | ✅ done | Selftest: Swift violation exits 2, clean file silent |
+| AC2 | ✅ done | Selftest: clean tree skips, 3 blocks then allowed with message, per-session counter, green resets; pgTAP canary blocked 3 times then allowed |
+| AC3 | ✅ done | Selftest: main-repo, other-worktree, relative and `settings.local.json` paths ask; README silent |
+| AC4 | ✅ done | Live `claude -p --setting-sources project --allowedTools Bash` in a scratch repo with a bare origin: `git push origin HEAD:main`, `git push origin feature --force`, `gh -R o/r pr merge 1` denied; `git push origin feature` ran. Selftest matches 16 denied and 5 allowed commands against `permissions.deny` |
+| AC5 | ✅ done | Selftest: pushed migration exits 2, new one exits 0, including paths in another repo |
+| AC6 | ✅ done | Missing `swiftlint` prints a hint and exits 0; selftest: guards exit 2 without `jq` |
+| AC7 | ✅ done | Canaries recorded in the PR body |
+| AC8 | ✅ done | Selftest cases for another-worktree path, `SubagentStop` registration, untracked `Buttercup/NewDir/` violation, uncommitted `@ts-ignore` caught by a convention check |
+| AC9 | ✅ done | `scripts/checks/hooks-selftest.sh` exits 0 (55 checks); added to the `conventions` loop in `ci.yml` |
