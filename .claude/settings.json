@@ -2,10 +2,17 @@
   "permissions": {
     "deny": [
       "Bash(gh pr merge*)",
+      "Bash(gh * pr merge*)",
       "Bash(gh api *merge*)",
+      "Bash(gh api *Merge*)",
       "Bash(git push origin main*)",
       "Bash(git push * main)",
-      "Bash(git push --force*)"
+      "Bash(git push * main *)",
+      "Bash(git push *:main*)",
+      "Bash(git push *:refs/heads/main*)",
+      "Bash(git push * +*)",
+      "Bash(git push*--force*)",
+      "Bash(git push* -f*)"
     ]
   },
   "hooks": {
@@ -16,6 +23,10 @@
           { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-migrations.sh" },
           { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-guardrails.sh" }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-bash.sh" }]
       }
     ],
     "PostToolUse": [
@@ -25,6 +36,11 @@
       }
     ],
     "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-gate.sh", "timeout": 300 }]
+      }
+    ],
+    "SubagentStop": [
       {
         "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-gate.sh", "timeout": 300 }]
       }

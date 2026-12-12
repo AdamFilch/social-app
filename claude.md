@@ -117,18 +117,21 @@ Local setup: `brew install swiftlint swiftformat` (CI pins SwiftLint 0.65.1 and 
 
 ## Guardrails
 
-`.claude/settings.json` (committed, itself a guardrail file) makes Claude Code enforce these rules while it works. CI stays the final gate; the hooks only find problems sooner.
+`.claude/settings.json` (committed, itself a guardrail file) makes Claude Code enforce these rules while it works. CI stays the final gate; the hooks only find problems sooner. Each hook resolves the repo from the edited file's own directory (or the hook input's `cwd`), so agent worktrees are covered.
 
 | Hook | What it does |
 | --- | --- |
-| `post-edit-lint.sh` (PostToolUse) | Formats and lints each edited `*.swift` (SwiftFormat, SwiftLint against the baseline) and `supabase/functions/**/*.ts` (`deno fmt`, `deno lint`); violations come back to Claude |
-| `stop-gate.sh` (Stop) | Skips turns with no changes. Otherwise runs SwiftLint and SwiftFormat on changed Swift files, `scripts/checks/*.sh origin/main`, `supabase test db` when `supabase/` changed and the stack is up, and `deno check` and `deno lint` when functions changed. Red blocks the stop, up to 3 times per session, then it is allowed with a message to report the failures |
-| `guard-guardrails.sh` (PreToolUse) | Asks Adam before Claude edits a guardrail file (the `.github/CODEOWNERS` list) |
-| `guard-migrations.sh` (PreToolUse) | Blocks editing a migration already on `origin/main` |
+| `post-edit-lint.sh` (PostToolUse) | Marks the session as edited, then formats and lints the edited `*.swift` (SwiftFormat, SwiftLint against the baseline) and lints `supabase/functions/**/*.ts` (`deno lint`); violations come back to Claude |
+| `stop-gate.sh` (Stop and SubagentStop) | Runs only when the working tree is dirty or a file was edited this turn. Then runs SwiftLint and SwiftFormat on changed Swift files, `scripts/checks/*.sh origin/main` against a snapshot of the working tree (uncommitted and untracked files included), `supabase test db` when `supabase/` changed and the stack is up, and `deno check` and `deno lint` when functions changed. Red blocks the stop, 3 times in a row per session, then it is allowed with a message to report the failures; a green stop resets the count |
+| `guard-guardrails.sh` (PreToolUse on edits) | Asks Adam before Claude edits a guardrail file (the `.github/CODEOWNERS` list plus `.claude/settings.local.json`) |
+| `guard-bash.sh` (PreToolUse on Bash) | Asks before a shell command that writes (`sed -i`, redirects, `tee`, `cp`, `mv`, `git checkout --`, ...) to a guardrail or migration path, or runs `--write-baseline`. A heuristic, not a sandbox |
+| `guard-migrations.sh` (PreToolUse on edits) | Blocks editing a migration already on `origin/main` |
 
-`permissions.deny` blocks `gh pr merge`, merges through `gh api`, pushes to `main` and force pushes. Adam merges in GitHub.
+`permissions.deny` blocks `gh pr merge`, merges through `gh api`, pushes to `main` (including `HEAD:main` and `+` refspecs) and force pushes (`--force`, `-f`, anywhere in the command). Adam merges in GitHub.
 
-Tools: `brew install swiftlint swiftformat deno jq`. A missing tool prints an install hint and the hook skips its checks.
+`scripts/checks/hooks-selftest.sh` pipes fixtures into every hook and matches sample commands against `permissions.deny`; it runs in the `conventions` job. The guards fail closed when `jq` is missing; the lint and stop hooks print an install hint and skip.
+
+Tools: `brew install swiftlint swiftformat deno jq`.
 
 ## CI
 
