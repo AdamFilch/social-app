@@ -20,7 +20,8 @@ decision() {
   echo "${d:-none}"
 }
 edit_json() { jq -n --arg p "$1" --arg c "$2" '{tool_input: {file_path: $p}, cwd: $c, session_id: "'"$sid"'"}'; }
-bash_json() { jq -n --arg c "$1" '{tool_input: {command: $c}}'; }
+bash_json() { jq -n --arg c "$1" --arg d "${2:-}" '{tool_input: ({command: $c} + if $d == "" then {} else {description: $d} end)}'; }
+reason() { jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$out" 2>/dev/null; }
 
 git_ident=(-c user.name=t -c user.email=t@t)
 new_repo() {
@@ -87,6 +88,11 @@ for c in "cat .github/workflows/ci.yml" "git status" "swiftlint lint 2>&1 | head
   hook guard-bash.sh "$(bash_json "$c")"
   check "bash guard silent: $c" "$(decision)$code" none0
 done
+hook guard-bash.sh "$(bash_json "echo x >> .swiftlint.yml" "Append x to the lint config")"
+check "bash guard reason has description and path" "$(reason)" \
+  "What it does: Append x to the lint config. Touches: .swiftlint.yml. It may write to a guardrail or migration path: approve only if it tightens a rule or is an approved rule PR."
+hook guard-bash.sh "$(bash_json "git checkout -- .swiftformat")"
+check "bash guard reason without description" "$(reason | cut -d. -f1)" "What it does: no description given, read the command"
 
 stop_json() { jq -n --arg c "$sandbox" --arg s "$1" '{cwd: $c, session_id: $s}'; }
 stop() { hook stop-gate.sh "$(stop_json "$1")"; }
