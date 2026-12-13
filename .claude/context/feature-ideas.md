@@ -22,12 +22,6 @@ You make a small square note with drawings, a photo, a face cut-out sticker, sha
 
 Full spec: [Notes widget spec](https://claude.ai/code/artifact/0752e2e3-0869-46ea-bd29-f632e6211067)
 
-## Hobby tracker
-
-Started as a shared reading tracker and became a hobby tracker on 2026-10-19 with fixed presets: reading, TV shows and video games. You see each other's current items and progress and whether you each did a hobby today, and log it with one tap from a widget, Siri or a Shortcuts automation.
-
-Full spec: [hobby-tracker-spec.md](hobby-tracker-spec.md)
-
 ## Later and open questions
 
 Going public, group calls and the Mac app all come after the two-person version works.

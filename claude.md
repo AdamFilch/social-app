@@ -9,7 +9,7 @@ Private iOS 18+ app (Swift/SwiftUI) with a Supabase backend. Start with [.claude
 | `Buttercup/` | iOS app target |
 | `ButtercupKit/` | Local Swift package: Supabase client, models, `SessionStore` |
 | `supabase/migrations/` | Postgres schema, RLS, RPCs, storage and realtime setup |
-| `supabase/seed.sql` | Local test data: two paired users, one unpaired user, a sample catalog |
+| `supabase/seed.sql` | Local test data: two paired users, one unpaired user |
 | `supabase/tests/database/` | pgTAP tests |
 | `supabase/functions/tests/` | Deno tests for the Edge Functions |
 | `.claude/prds/` | Numbered tickets for the developer agent |

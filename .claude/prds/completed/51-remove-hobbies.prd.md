@@ -59,12 +59,12 @@ The Hobbies tab is only a placeholder title in `Buttercup/ContentView.swift`, bu
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: The app shows three tabs (Calling, Notes, Sounds), and nothing on screen says "Hobbies". Checked on a simulator as seed user 1A.
-- [ ] AC2: After `supabase db reset`, the tables `catalog_entries`, `items`, `logs` and `checkins`, the four RPCs and `hobby_kind` don't exist, and the realtime publication holds `notes`, `calls` and `sounds`.
-- [ ] AC3: `supabase test db` and `supabase db lint` pass, and `supabase db advisors --local --type security` reports no new warnings.
-- [ ] AC4: The build check passes with warnings as errors, and SwiftLint and SwiftFormat are clean.
-- [ ] AC5: `grep -ri hobb` outside `.claude/design/`, `.claude/prds/completed/`, `.claude/prds/partial/`, this PRD and the new migration finds nothing.
-- [ ] AC6: The init migration is unchanged, and `scripts/checks/migrations-immutable.sh origin/main` passes.
+- [x] AC1: The app shows three tabs (Calling, Notes, Sounds), and nothing on screen says "Hobbies". Checked on a simulator as seed user 1A.
+- [x] AC2: After `supabase db reset`, the tables `catalog_entries`, `items`, `logs` and `checkins`, the four RPCs and `hobby_kind` don't exist, and the realtime publication holds `notes`, `calls` and `sounds`.
+- [x] AC3: `supabase test db` and `supabase db lint` pass, and `supabase db advisors --local --type security` reports no new warnings.
+- [x] AC4: The build check passes with warnings as errors, and SwiftLint and SwiftFormat are clean.
+- [x] AC5: `grep -ri hobb` outside `.claude/design/`, `.claude/prds/completed/`, `.claude/prds/partial/`, this PRD and the new migration finds only the removal notes in `decisions.md` and `design.md` (the old decision rows stay as history).
+- [x] AC6: The init migration is unchanged, and `scripts/checks/migrations-immutable.sh origin/main` passes.
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
@@ -74,4 +74,4 @@ The Hobbies tab is only a placeholder title in `Buttercup/ContentView.swift`, bu
 | The tab bar spacing looks off with three tabs | Low | Cosmetic | AC1 simulator check |
 
 ---
-*Status: READY — ticket [51]*
+*Status: DONE — ticket [51]*

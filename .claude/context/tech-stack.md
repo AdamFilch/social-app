@@ -77,7 +77,6 @@ What LiveKit gives you:
 - **Edge Functions** (TypeScript/Deno):
   - `start-call`: creates a room name, mints LiveKit tokens for both people, sends the VoIP push straight to APNs with the room and caller in the payload.
   - `end-call`: sends a cancel so the other phone stops ringing.
-  - Hobby lookups: proxy TMDB (TV shows) and IGDB (games, via a Twitch developer account) so their keys and secrets never ship in the app. See hobby-tracker-spec.md.
 - **Realtime:** a broadcast channel per call for ringing / declined / ended while both apps are open.
 
 **One catch:** free Supabase projects pause after about 7 days with little activity, with an email warning first ([Supabase docs](https://supabase.com/docs/guides/platform/free-project-pausing.md)). Calling each other most days keeps it awake. If it pauses, you resume it in the dashboard with data intact. A scheduled ping or the $25/month Pro plan removes the risk.

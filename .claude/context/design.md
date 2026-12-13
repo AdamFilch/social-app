@@ -1,6 +1,6 @@
 # buttercup design system
 
-Oct 19, 2026 · approved by Adam · **Mockup**: https://claude.ai/artifact/C3QVDouTjcQZEoruGFxDqi (tokens and contrast; Calling, Notes and Hobbies homes in light and dark; component sheet in both modes)
+Oct 19, 2026 · approved by Adam · **Mockup**: https://claude.ai/artifact/C3QVDouTjcQZEoruGFxDqi (tokens and contrast; Calling and Notes homes in light and dark; component sheet in both modes)
 
 The look: **Buttercup Field by day, Sticky Note by night.** Light mode is buttercup yellow, leaf green and warm cream with dark leaf-green ink outlines. Dark mode is Sticky Note's brown-black paper with cream ink, tuned so that yellow and green play the same roles. The mode follows the phone's system setting.
 
@@ -111,7 +111,7 @@ SF Pro Rounded (T13): set `.fontDesign(.rounded)` once at the root. Use Apple te
 | Role | Text style | Size at default | Weight | Example |
 | --- | --- | --- | --- | --- |
 | Screen title | `.largeTitle` | 34 | heavy | Calling |
-| Partner name, hobby name | `.title2` / `.title3` | 22 / 20 | heavy | Sam, Reading |
+| Partner name | `.title2` / `.title3` | 22 / 20 | heavy | Sam |
 | Section header | `.title3` | 20 | heavy | Recent calls, Today |
 | Button label, row title, card heading | `.headline` | 17 | bold | Make a note, Video call |
 | Body, empty states | `.body` | 17 | regular | No calls yet. Give Sam a ring? |
@@ -121,7 +121,7 @@ SF Pro Rounded (T13): set `.fontDesign(.rounded)` once at the root. Use Apple te
 
 - Times, durations, dates and progress use `.monospacedDigit()`.
 - Sentence case everywhere, including badges ("New", not "NEW"). No letter-spaced capitals.
-- Titles are nouns ("Calling", "Notes", "Hobbies"), not greetings.
+- Titles are nouns ("Calling", "Notes", "Sounds"), not greetings.
 
 ## 5. Scales
 
@@ -131,7 +131,7 @@ SF Pro Rounded (T13): set `.fontDesign(.rounded)` once at the root. Use Apple te
 | --- | --- |
 | 4 | Icon to label inside a button |
 | 8 | Inside chips; avatar to text in small rows |
-| 12 | Between buttons; list icon to text; inside a hobby card |
+| 12 | Between buttons; list icon to text |
 | 16 | Card padding; gap between cards |
 | 20 | Screen side margin |
 | 24 | Section breaks; sheet padding |
@@ -169,7 +169,6 @@ A solid copy of the shape in `Outline`, offset 3 pt right and 3 pt down, with no
 | --- | --- |
 | Calling | Nothing. Audio and Video are equal. |
 | Notes | "Make a note" |
-| Hobbies | Nothing. Every +1 is equal. |
 | Sheets | The confirming action ("Send", "Add") |
 | Sounds | "+ Record" (the first tile); in the call tray, the "+ Record" cell |
 
@@ -214,18 +213,16 @@ All touch targets are at least 44 × 44 pt. Where the visible shape is smaller, 
 - Selected: the pill fills with Accent and gets a 2 pt Outline, the icon switches to `.fill`, and the label turns TextPrimary. Unselected: no pill fill, TextSecondary.
 - Changing tabs fades the old pill out and the new one in over 0.15 s ease-out. Nothing moves between tabs.
 - `.selection` haptic on change only.
-- Icons: `phone` / `note.text` / `speaker.wave.2` / `star`, with `.fill` versions when selected. Labels: Calling, Notes, Sounds, Hobbies.
+- Icons: `phone` / `note.text` / `speaker.wave.2`, with `.fill` versions when selected. Labels: Calling, Notes, Sounds.
 
 ### Chips
 
 - 36 pt visible, 44 pt hit area, pill, 2 pt Outline, headline-weight 15 pt label.
 - Default: Surface fill. Selected or done: Accent fill, OnAccent text, a leading `checkmark`.
-- Used for "Did it today?" / "Done today" and for hobby filters.
-- **+1 button:** a 48 pt circle, Surface fill, 2.5 pt Outline, bold "+1". It is a button with `accessibilityLabel("Add one chapter")` (or "Next episode", "Add one hour").
 
 ### Avatar
 
-- A circle with the person's initial (heavy weight) in TextPrimary (light) on their NotePaper tint, with an Outline border. Sizes: 56 (partner card), 40, 28 (hobby card header), 24 (note tile sender tag).
+- A circle with the person's initial (heavy weight) in TextPrimary (light) on their NotePaper tint, with an Outline border. Sizes: 56 (partner card), 40, 24 (note tile sender tag).
 - **Did it today badge:** a 15 pt Accent circle with a check, 2 pt Outline, at the bottom right. It always comes with a sentence ("You read today · Sam hasn't yet").
 - **Photo later:** a photo replaces the initial inside the same circle and border, clipped with `.clipShape(Circle())`. Layout doesn't change. Leave room for an image URL on `profiles` when that work starts.
 - Accessibility label: the person's name.
@@ -245,7 +242,6 @@ All touch targets are at least 44 × 44 pt. Where the visible shape is smaller, 
 - A 28 pt avatar of the sender sits 10 pt in from the bottom-left corner.
 - **Before the first note:** a Surface background, the flower doodle, "No notes yet" (headline) and "Ask Sam to send one" (footnote, TextSecondary), all centred.
 - In dark mode the empty state uses the dark tokens. The note image never changes.
-- Per-hobby widgets follow the same rules: Surface background, both avatars with done badges, the item title and a progress bar.
 
 ### Sheet
 
@@ -314,11 +310,6 @@ All touch targets are at least 44 × 44 pt. Where the visible shape is smaller, 
   - There is no doodle.
   - Spec: [notes-tab.md](../design/specs/notes-tab.md).
 - **Sounds:** the title, then a 3-column grid of sound tiles with "+ Record" first. No doodle, no other button. Spec: [soundboard.md](../design/specs/soundboard.md).
-- **Hobbies:**
-  - One card per hobby. The header has an icon tile, the hobby name and both avatars with done badges, and a status sentence sits under it.
-  - Your current item has a cover placeholder, title, progress text, progress bar and a +1 button.
-  - The partner's current item sits underneath in secondary text, with their avatar.
-  - The doodle is the sparkle next to the title. There is no sticker.
 
 These are design-system references, not feature specs. Each tab still gets its own spec run.
 
@@ -362,7 +353,7 @@ Four SVG assets, drawn once and exported as template-free PDF or SVG in the asse
 | Asset | Size | Where |
 | --- | --- | --- |
 | `doodle-flower` | 34 pt | Next to the Calling title; empty widget; empty states about calls |
-| `doodle-sparkle` | 30 pt | Next to the Hobbies title; "all done today" moments |
+| `doodle-sparkle` | 30 pt | Unused since Hobbies was removed ([51]) |
 | `doodle-tape` | 52 × 18 pt | Unused (removed from the Notes grid 2026-10-29); kept for later |
 | `doodle-squiggle` | 110 × 14 pt | Under a title in onboarding and pairing screens |
 

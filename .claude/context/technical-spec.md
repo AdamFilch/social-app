@@ -11,7 +11,7 @@ How buttercup is built: a native Swift app on iOS 18+, using Apple frameworks wh
 | Part | What's in it |
 | --- | --- |
 | `Buttercup` (iOS app target) | Screens, ARKit / CallKit / PushKit code, App Intents |
-| `ButtercupWidgets` (widget extension) | Notes widget and hobby widgets |
+| `ButtercupWidgets` (widget extension) | Notes widget |
 | `ButtercupKit` (local Swift package) | Models, Supabase client, outbox, SwiftData schema, design system |
 
 App and widget share one **App Group**, which holds the SwiftData store and note thumbnails.
@@ -21,7 +21,7 @@ App and widget share one **App Group**, which holds the SwiftData store and note
 ### State
 
 - Plain SwiftUI with async/await. No architecture library.
-- One `@Observable @MainActor` store per feature: `SessionStore`, `CallStore`, `NotesStore`, `HobbyStore`, injected with `.environment`.
+- One `@Observable @MainActor` store per feature: `SessionStore`, `CallStore`, `NotesStore`, `SoundsStore`, injected with `.environment`.
 - Stores read from SwiftData and write through the outbox (below), so screens show cached data instantly.
 
 ### Design system
@@ -63,7 +63,7 @@ Minimal. Tab changes get only `.selection`, the lightest haptic. Ordinary button
 
 ### Motion
 
-- Custom bottom tab bar (Calling / Notes / Sounds / Hobbies) that replaces the system Liquid Glass bar, whose stretchy selection animation felt jarring. Each tab has its own pill. Changing tabs cross-fades the old and new pills over 0.15 s ease-out, and no indicator moves between them. The selected icon uses its `.fill` variant. The bar has a Surface background with a 2.5 pt `Outline` top edge.
+- Custom bottom tab bar (Calling / Notes / Sounds) that replaces the system Liquid Glass bar, whose stretchy selection animation felt jarring. Each tab has its own pill. Changing tabs cross-fades the old and new pills over 0.15 s ease-out, and no indicator moves between them. The selected icon uses its `.fill` variant. The bar has a Surface background with a 2.5 pt `Outline` top edge.
 - Highlight and selection rings fade in over 0.15 s ease-out. Nothing idles, loops or animates on appear.
 - Cards (a note, a book, a call) open into their detail screen with a zoom transition (`.navigationTransition(.zoom)` + `.matchedTransitionSource`).
 - Creating something (note, item, call options) opens a sheet with detents.
@@ -73,7 +73,7 @@ Minimal. Tab changes get only `.selection`, the lightest haptic. Ordinary button
 
 - **On launch:** pull rows changed since the last sync into SwiftData.
 - **Session offline:** `SessionStore` saves `me`, `partner` and `pairedAt` to the App Group `UserDefaults` after each refresh and restores them when a launch can't reach the server, so a stored session opens the tabs offline. Only a missing or rejected session shows sign-in.
-- **While open:** Supabase Realtime subscriptions on `notes`, `items`, `checkins`, `calls` and `sounds` apply partner changes live.
+- **While open:** Supabase Realtime subscriptions on `notes`, `calls` and `sounds` apply partner changes live.
 - **While closed:** notifications and WidgetKit pushes (sent by `push-partner`) wake the widgets.
 - **Outbox:** every write (send note, +1, set progress, check-in, finish item, favourite, unsend) is saved as an `OutboxAction` in SwiftData first, then sent. A flusher retries when `NWPathMonitor` reports a connection. Rows use ids made on the phone, so a retry never creates a duplicate. Calls need a connection and skip the outbox.
 - **Widgets** read the shared SwiftData store and the note thumbnails in the App Group; they never call the network.
@@ -81,8 +81,6 @@ Minimal. Tab changes get only `.selection`, the lightest haptic. Ordinary button
 ## 2. Database
 
 Supabase Postgres. All timestamps are `timestamptz` defaulting to `now()`. `→` means a foreign key.
-
-**Enum `hobby_kind`:** `reading`, `tv`, `games`. The presets are fixed, so an enum replaces a hobbies table.
 
 ### profiles
 
@@ -133,7 +131,7 @@ Unique on (`user_a`, `user_b`). Becomes friendships when the app goes public.
 | Column | Type | Notes |
 | --- | --- | --- |
 | device_id | uuid | → devices |
-| widget_kind | text | `notes` or `hobby` |
+| widget_kind | text | `notes` |
 | token | text | from WidgetKit push |
 | updated_at | timestamptz | |
 
@@ -177,61 +175,6 @@ Index on (`sender_id`, `created_at desc`).
 
 Primary key (`user_id`, `note_id`).
 
-### catalog_entries
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| id | uuid pk | |
-| hobby | hobby_kind | |
-| source | text | `openlibrary`, `tmdb` or `igdb` |
-| external_id | text | id in that source |
-| title | text | |
-| cover_url | text | image stays on the source's servers |
-| details | jsonb | reading `{chapter_count}`; tv `{seasons: [{season, episode_count}]}`; games `{}` |
-| fetched_at | timestamptz | |
-
-Unique on (`source`, `external_id`).
-
-### items
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| id | uuid pk | made on the phone |
-| user_id | uuid | → profiles |
-| catalog_entry_id | uuid | → catalog_entries |
-| status | text | `current` or `finished` |
-| chapter | int null | reading |
-| season | int null | tv |
-| episode | int null | tv |
-| percent | smallint null | games, 0–100 |
-| hours | numeric(6,1) null | games |
-| started_at | timestamptz | |
-| finished_at | timestamptz null | |
-| last_logged_at | timestamptz | drives the widget's "most recent item" |
-
-Index on (`user_id`, `status`).
-
-### logs
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| id | uuid pk | made on the phone |
-| user_id | uuid | → profiles |
-| item_id | uuid | → items |
-| created_at | timestamptz | |
-| chapter, season, episode, percent, hours | same as items | progress after this change |
-
-### checkins
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| user_id | uuid | → profiles |
-| hobby | hobby_kind | |
-| day | date | in the phone's time zone |
-| created_at | timestamptz | |
-
-Primary key (`user_id`, `hobby`, `day`), so checking in twice is harmless.
-
 ### sounds
 
 | Column | Type | Notes |
@@ -255,7 +198,7 @@ The pair's library is every row whose `sender_id` is you or your partner. No pus
 
 - Helper `is_paired_with(other uuid) returns boolean`, `security definer`, checks `pairs`.
 - Every user table: **read** your own rows or your partner's (`user_id = auth.uid() or is_paired_with(user_id)`); **write** only your own.
-- `calls` and `catalog_entries` are read-only to the app; Edge Functions write them with the service role.
+- `calls` is read-only to the app; Edge Functions write them with the service role.
 - `sounds` is the exception to 'write only your own': select, update and delete are allowed when `sender_id = auth.uid() or is_paired_with(sender_id)`; insert only with `sender_id = auth.uid()`. A stranger sees and changes nothing.
 
 ### Postgres functions (RPC)
@@ -265,10 +208,6 @@ Actions that touch several rows run as one function, so they fully succeed or fu
 | Function | Does |
 | --- | --- |
 | `accept_invite(code)` | Checks expiry, creates the `pairs` row, marks the invite used |
-| `log_increment(log_id, item_id)` | Chapter +1, episode +1 rolling into the next season from `catalog_entries.details`, or hours +1; writes the `logs` row and `last_logged_at` |
-| `set_progress(log_id, item_id, …)` | Sets progress by hand (e.g. game percent) and writes a log |
-| `check_in(hobby, day)` | Upserts the `checkins` row |
-| `finish_item(item_id)` | Sets `status = finished`, `finished_at` |
 | `unsend_note(note_id)` | Checks sender and the 4-hour window, sets `unsent_at`, deletes the image and favourites |
 | `reorder_sounds(ordered_ids uuid[])` | Locks the pair's sound rows, checks the ids are exactly that set, rewrites `position` 1…n in one transaction |
 
@@ -281,12 +220,11 @@ No delete RPC for sounds: the app deletes the row under RLS, then removes the fi
 | `start-call` | Creates the `calls` row and LiveKit tokens, sends the VoIP push |
 | `answer-call` | Sets `answered`, `answered_at` |
 | `end-call` | Sets `declined`, `cancelled`, `ended` or `missed`, sends a cancel push so ringing stops |
-| `catalog-search` | Searches Open Library, TMDB or IGDB (keys and the IGDB Twitch secret stay on the server) and upserts `catalog_entries` |
-| `push-partner` | Database-webhook target for inserts on `notes`, `logs`, `checkins` and the unsend update; sends the text-only notification and/or WidgetKit push to the partner |
+| `push-partner` | Database-webhook target for inserts on `notes` and the unsend update; sends the text-only notification and/or WidgetKit push to the partner |
 
 **Ring timeout:** the caller's app calls `end-call` with `missed` after 45 seconds. A `pg_cron` job marks any call still `ringing` after 60 seconds as missed, in case the caller's app died.
 
-**Realtime publication:** `notes`, `items`, `checkins`, `calls`, `sounds`.
+**Realtime publication:** `notes`, `calls`, `sounds`.
 
 ## 4. Images
 
