@@ -36,12 +36,8 @@ report=$(gh api --paginate "repos/$repo/issues/$pr/comments" --jq \
 bad=$(jq -r . <<<"$report" | tr -d '\r' | grep -cE '^\| *[0-9]+ *\|.*\| *(❌|⚠)' || true)
 [ "$bad" = 0 ] || stop "verifier comment has $bad ❌/⚠️ rows"
 
-patterns=$(grep -vE '^\s*(#|$)' "$paths_file" | sed -e 's/[.+^()|{}[\]/\\&/g' -e 's/\*/.*/g' -e 's/.*/^&$/')
-while IFS= read -r file; do
-  while IFS= read -r re; do
-    [[ ! "$file" =~ $re ]] || stop "high-risk path: $file"
-  done <<<"$patterns"
-done < <(gh api --paginate "repos/$repo/pulls/$pr/files" --jq '.[] | .filename, (.previous_filename // empty)')
+risky=$(GITHUB_REPOSITORY="$repo" HIGH_RISK_PATHS="$paths_file" "$(dirname "$0")/high-risk-files.sh" "$pr" | head -n 1)
+[ -z "$risky" ] || stop "high-risk path: $risky"
 
 [ "$(field .mergeStateStatus)" != BEHIND ] || stop "branch is behind main"
 
