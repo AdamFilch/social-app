@@ -170,4 +170,17 @@ all green, but supabase/migrations/** changed
 | A risky file isn't on the list | Low | High | Broad globs; code-reviewer flags new sensitive files |
 
 ---
-*Status: READY — ticket [50]*
+## Results
+| AC | Result | Evidence |
+|---|---|---|
+| AC1 | ⚠️ dry run only | `would merge #58` on a green canary. A live merge needs the workflow on `main` |
+| AC2 | ✅ | `labelled hold`, `verifier comment has 1 ❌/⚠️ rows`, `verifier status is missing`, `no verifier comment for <new sha>` (PR #63 body) |
+| AC3 | ✅ | #59–#62 (migration, functions, Config, `.github`) all green → `high-risk path: …` |
+| AC4 | ✅ | push to #58 → missing statuses → re-posted on the new SHA → `would merge` |
+| AC5 | ✅ | protection `{"checks":["gate"],"strict":true}`; #63 is high-risk, so Adam merges it by hand |
+| AC6 | ✅ | `claude.md` Auto-merge section |
+
+**Remaining:** after #63 merges, open one low-risk PR, run the verifier and code-reviewer, and confirm the workflow merges it with a merge commit. Then move this file to `completed/`.
+
+---
+*Status: PARTIAL — ticket [50], PR #63*
