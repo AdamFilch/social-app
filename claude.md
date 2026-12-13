@@ -127,7 +127,7 @@ Local setup: `brew install swiftlint swiftformat` (CI pins SwiftLint 0.65.1 and 
 | `guard-bash.sh` (PreToolUse on Bash) | Asks before a shell command that writes (`sed -i`, redirects, `tee`, `cp`, `mv`, `git checkout --`, ...) to a guardrail or migration path, or runs `--write-baseline`. A heuristic, not a sandbox |
 | `guard-migrations.sh` (PreToolUse on edits) | Blocks editing a migration already on `origin/main` |
 
-`permissions.deny` blocks `gh pr merge`, merges through `gh api`, pushes to `main` (including `HEAD:main` and `+` refspecs) and force pushes (`--force`, `-f`, anywhere in the command). Adam merges in GitHub.
+`permissions.deny` blocks `gh pr merge`, merges through `gh api`, pushes to `main` (including `HEAD:main` and `+` refspecs) and force pushes (`--force`, `-f`, anywhere in the command). Adam merges in GitHub, except low-risk PRs that merge themselves (see Auto-merge).
 
 `scripts/checks/hooks-selftest.sh` pipes fixtures into every hook and matches sample commands against `permissions.deny`; it runs in the `conventions` job. The guards fail closed when `jq` is missing; the lint and stop hooks print an install hint and skip.
 
@@ -157,3 +157,18 @@ The `verifier` status only exists on PRs where the verifier agent was run, so do
 The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow; bump them there when you upgrade locally. Actions are pinned to commit SHAs with the tag in a trailing comment, and `.github/dependabot.yml` proposes updates weekly.
 
 `.gitleaks.toml` allowlists only reviewed false positives (today the two public `anon` keys in `Buttercup.xcodeproj`), each with its reason. A real secret is never allowlisted: rotate it first and tell Adam. gitleaks ignores AWS keys ending in `EXAMPLE`, so use another fake value when testing the scan.
+
+## Auto-merge
+
+`.github/workflows/automerge.yml` runs `.github/automerge.sh` when a commit status is posted, when CI finishes, and when a PR is marked ready or loses a label. It merges the PR with a merge commit (`GITHUB_TOKEN`) only when all of these hold on its head SHA:
+
+1. The PR is open, not a draft, not from a fork, and not labelled `hold`.
+2. The latest `gate` check run is `success`.
+3. The `verifier` and `code-review` statuses are both `success`.
+4. A comment by the owner or a collaborator contains `<!-- verifier-report sha=<head sha> -->`, and its grid has no ❌ or ⚠️ row.
+5. No changed file, renamed-from paths included, matches a glob in `.github/high-risk-paths.txt` (`*` crosses folders).
+6. The branch isn't behind `main`.
+
+Otherwise it writes `not merging #N: <reason>` to the run summary and exits 0. Statuses are tied to the SHA, so any new push, "Update branch" included, needs fresh verifier and code-review runs. A PR whose ⚠️ rows Adam approved in `verifier-signoff` still has them in its comment, so it waits for a hand merge. Label a PR `hold` to keep it open. Branch protection still requires only `gate`, so Adam can always merge by hand. Dry-run the decision with `DRY_RUN=1 .github/automerge.sh <pr>`.
+
+The `status` and `workflow_run` triggers run the copy on `main`, so a workflow change only takes effect once merged. A `GITHUB_TOKEN` merge doesn't start `ci.yml` on `main`; the up-to-date rule means the PR's own `gate` already ran against `main`'s head.
