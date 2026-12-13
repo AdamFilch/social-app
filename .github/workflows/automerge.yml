@@ -1,0 +1,38 @@
+name: Auto-merge
+
+on:
+  status:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  pull_request:
+    types: [ready_for_review, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: automerge-${{ github.event.sha || github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
+
+jobs:
+  automerge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Merge fully verified low-risk PRs at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.sha || github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          prs=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --search "$SHA" --json number,headRefOid --jq ".[] | select(.headRefOid == \"$SHA\") | .number")
+          [ -n "$prs" ] || { echo "no open PR at $SHA" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+          for pr in $prs; do .github/automerge.sh "$pr"; done

@@ -62,6 +62,9 @@ We'll know we're right when **low-risk PRs merge within minutes of their last st
 | D32 | Auto-merge mechanism | Workflow merges with `GITHUB_TOKEN` as a merge commit once checks, both statuses and the path filter pass | Matches the existing merge history | Claude — straightforward |
 | D34 | Status names | `verifier` and `code-review`, posted with `gh api .../statuses/<sha>` | Commit statuses on the head SHA (D9) | Claude — straightforward |
 | D41 | ⚠️ inconclusive | Blocks auto-merge, the same as ❌ | An unproven check isn't a pass | Claude — straightforward |
+| D43 | Triggers | `status`, `workflow_run` (CI completed), `pull_request: [ready_for_review, unlabeled]`, in place of `check_suite` and `synchronize` | `check_suite` never fires for suites that Actions creates; a fresh push never has statuses | Claude — straightforward |
+| D44 | Trusting the verifier comment | Only comments by the owner, members or collaborators count; fork PRs are refused | The repo is public, so anyone can comment | Claude — straightforward |
+| D45 | Re-checking `main` after merge | No PAT; the strict up-to-date rule means the PR's own `gate` ran against `main`'s head | Closes the open question without a long-lived secret | Claude — straightforward |
 | D42 | Statuses vs protection | The agent statuses are required by auto-merge only, not by branch protection | Adam can still merge by hand without running the agents | Claude — straightforward |
 
 ## Overview
@@ -158,7 +161,7 @@ all green, but supabase/migrations/** changed
 - **Closes known gaps**: none
 
 ## Open Questions
-- [ ] Does a `GITHUB_TOKEN` merge trigger `ci.yml`'s `push` run on `main`? GitHub says events from `GITHUB_TOKEN` don't start new workflow runs. If `main` must be re-checked after merge, either use a fine-grained PAT stored as a secret or accept that the PR's own `gate` run is enough. (TBD — needs Adam's call if a PAT is wanted.)
+- [x] Does a `GITHUB_TOKEN` merge trigger `ci.yml`'s `push` run on `main`? GitHub says events from `GITHUB_TOKEN` don't start new workflow runs. If `main` must be re-checked after merge, either use a fine-grained PAT stored as a secret or accept that the PR's own `gate` run is enough. Settled by D45: no PAT.
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
@@ -167,4 +170,17 @@ all green, but supabase/migrations/** changed
 | A risky file isn't on the list | Low | High | Broad globs; code-reviewer flags new sensitive files |
 
 ---
-*Status: READY — ticket [50]*
+## Results
+| AC | Result | Evidence |
+|---|---|---|
+| AC1 | ⚠️ dry run only | `would merge #58` on a green canary. A live merge needs the workflow on `main` |
+| AC2 | ✅ | `labelled hold`, `verifier comment has 1 ❌/⚠️ rows`, `verifier status is missing`, `no verifier comment for <new sha>` (PR #63 body) |
+| AC3 | ✅ | #59–#62 (migration, functions, Config, `.github`) all green → `high-risk path: …` |
+| AC4 | ✅ | push to #58 → missing statuses → re-posted on the new SHA → `would merge` |
+| AC5 | ✅ | protection `{"checks":["gate"],"strict":true}`; #63 is high-risk, so Adam merges it by hand |
+| AC6 | ✅ | `claude.md` Auto-merge section |
+
+**Remaining:** after #63 merges, open one low-risk PR, run the verifier and code-reviewer, and confirm the workflow merges it with a merge commit. Then move this file to `completed/`.
+
+---
+*Status: PARTIAL — ticket [50], PR #63*
