@@ -171,7 +171,7 @@ jobs:
         run: |
           base=origin/${{ github.base_ref || 'main' }}
           fail=0
-          for check in migrations-immutable policy-needs-stranger-test config-environments function-needs-test no-new-suppressions; do
+          for check in migrations-immutable policy-needs-stranger-test config-environments function-needs-test no-new-suppressions hooks-selftest; do
             scripts/checks/$check.sh "$base" || fail=1
           done
           exit $fail
