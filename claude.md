@@ -178,6 +178,4 @@ Otherwise it writes `not merging #N: <reason>` to the run summary and exits 0. S
 | `high risk` | A push touches a path in `high-risk-paths.txt` (matched by `.github/high-risk-files.sh`, which `automerge.sh` also uses). Adam merges these by hand | A push leaves no high-risk path |
 | `needs human` | The verifier posts `pending` "needs sign-off" (⚠️ rows only) | The verifier posts `success` or `failure`, a new push arrives, or Adam approves `verifier-signoff` |
 
-To give every PR a chance to merge without asking, run `/loop 10m /pr-autopilot` in a Claude Code session on the Mac. Each tick it updates a PR that is behind `main`, or runs the `code-reviewer` agent and then the verifier on the oldest PR head that has no `code-review` or `verifier` status yet. It claims a check with a `pending` "autopilot: running" status and posts `error` when a run fails, so it never loops on one PR. It only runs while the Mac is awake and the session is open, and a `/loop` job ends after 30 days.
-
 The `status` and `workflow_run` triggers run the copy on `main`, so a workflow change only takes effect once merged. A `GITHUB_TOKEN` merge doesn't start `ci.yml` on `main`; the up-to-date rule means the PR's own `gate` already ran against `main`'s head.
