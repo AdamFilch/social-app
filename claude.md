@@ -66,7 +66,7 @@ To see the name screen, clear a seed user's name (`docker exec supabase_db_butte
 
 To test pairing, run two simulators and sign in as 3A on one and 3B on the other. One shows its invite code on the pair screen, the other pastes it into "Or paste their code". The pair screen polls every 5 seconds, so the first one moves on by itself.
 
-`127.0.0.1` only reaches the Mac from the Simulator. On a physical iPhone, copy `Config/Local.xcconfig.example` to the gitignored `Config/Local.xcconfig` with the Mac's LAN IP, and set `LIVEKIT_URL` in `supabase/functions/.env` to the same IP (see the README).
+`127.0.0.1` only reaches the Mac from the Simulator. On a physical iPhone, copy `Config/Local.xcconfig.example` to the gitignored `Config/Local.xcconfig` with the Mac's local name (`scutil --get LocalHostName` plus `.local`), and set `LIVEKIT_URL` in `supabase/functions/.env` to the same name (see the README). The name follows the Mac across networks, so neither file goes stale.
 
 ### Troubleshooting
 
@@ -74,9 +74,9 @@ Check these first when the local app misbehaves:
 
 | Symptom | Usual cause | Fix |
 | --- | --- | --- |
-| A seed button does nothing, or the app hangs on the loading spinner on a phone | The Mac's IP changed (an iPhone hotspot hands out `172.20.10.x`, and it changes with the network) | `ipconfig getifaddr en0`, then update `SUPABASE_URL` in `Config/Local.xcconfig` and `LIVEKIT_URL` in `supabase/functions/.env`. Restart `supabase functions serve` |
-| `http://<LAN IP>:54321` won't load | Supabase is down, or the IP is stale | `supabase status`, then `supabase start`, then recheck the IP |
-| Call fails with "Couldn't reach …" | LiveKit not running, a stale `LIVEKIT_URL`, or `functions serve` started before the `.env` changed | Simulator only: `livekit-server --dev --node-ip 127.0.0.1`, no `--bind 0.0.0.0` (it stalls the second joiner about 37 s). Phone: use the LAN IP in `.env` and restart `functions serve` |
+| A seed button does nothing, or the app hangs on the loading spinner on a phone | `Config/Local.xcconfig` or `supabase/functions/.env` still holds an IP, or the `.local` name is wrong | Use the Mac's name, not its IP: `scutil --get LocalHostName`, plus `.local`, in both files. Restart `supabase functions serve` |
+| `http://<name>.local:54321` won't load | Supabase is down, or the name is wrong | `supabase status`, then `supabase start`, then recheck `scutil --get LocalHostName` |
+| Call fails with "Couldn't reach …" | LiveKit not running, a stale `LIVEKIT_URL`, or `functions serve` started before the `.env` changed | Simulator only: `livekit-server --dev --node-ip 127.0.0.1`, no `--bind 0.0.0.0` (it stalls the second joiner about 37 s). Phone: use the `.local` name in `.env` and restart `functions serve`. After the Mac changes networks, restart `livekit-server` |
 | Two simulators on one Mac sometimes can't call each other ("Couldn't reach …") | Unreliable: the same setup connects in one run and fails in the next | Retry the call once. If it fails again, use one simulator plus a phone, or a browser at https://meet.livekit.io (Chrome, Custom tab) |
 
 ## Testing well
@@ -170,5 +170,12 @@ The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow
 6. The branch isn't behind `main`.
 
 Otherwise it writes `not merging #N: <reason>` to the run summary and exits 0. Statuses are tied to the SHA, so any new push, "Update branch" included, needs fresh verifier and code-review runs. A PR whose ⚠️ rows Adam approved in `verifier-signoff` still has them in its comment, so it waits for a hand merge. Label a PR `hold` to keep it open. Branch protection still requires only `gate`, so Adam can always merge by hand. Dry-run the decision with `DRY_RUN=1 .github/automerge.sh <pr>`.
+
+`.github/workflows/pr-labels.yml` keeps two labels in sync:
+
+| Label | Added when | Removed when |
+| --- | --- | --- |
+| `high risk` | A push touches a path in `high-risk-paths.txt` (matched by `.github/high-risk-files.sh`, which `automerge.sh` also uses). Adam merges these by hand | A push leaves no high-risk path |
+| `needs human` | The verifier posts `pending` "needs sign-off" (⚠️ rows only) | The verifier posts `success` or `failure`, a new push arrives, or Adam approves `verifier-signoff` |
 
 The `status` and `workflow_run` triggers run the copy on `main`, so a workflow change only takes effect once merged. A `GITHUB_TOKEN` merge doesn't start `ci.yml` on `main`; the up-to-date rule means the PR's own `gate` already ran against `main`'s head.
