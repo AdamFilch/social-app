@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(40);
 
 create function pg_temp.login(uid uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
@@ -15,6 +15,15 @@ select hasnt_table('public', 'catalog_entries', 'H: catalog_entries dropped');
 select hasnt_table('public', 'items', 'H: items dropped');
 select hasnt_table('public', 'logs', 'H: logs dropped');
 select hasnt_table('public', 'checkins', 'H: checkins dropped');
+select hasnt_function('public', 'set_progress', 'H: set_progress dropped');
+select hasnt_function('public', 'log_increment', 'H: log_increment dropped');
+select hasnt_function('public', 'check_in', 'H: check_in dropped');
+select hasnt_function('public', 'finish_item', 'H: finish_item dropped');
+select hasnt_type('public', 'hobby_kind', 'H: hobby_kind dropped');
+select throws_ok(
+  $$insert into public.widget_push_tokens (device_id, widget_kind, token) select id, 'hobby', 't' from public.devices limit 1$$,
+  '23514', null, 'H: widget_kind hobby rejected'
+);
 
 insert into auth.users (instance_id, id, aud, role, email)
 values ('00000000-0000-0000-0000-000000000000', '44444444-4444-4444-4444-444444444444', 'authenticated', 'authenticated', 'new@example.com');

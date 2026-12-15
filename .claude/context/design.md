@@ -22,10 +22,10 @@ buttercup is a private app for two people. It should feel like something one of 
 | Fun is visual, not animated | Outlines, rings, a sticker shadow, one doodle | Springs, bounces, wiggles, confetti, sliding indicators, idle loops |
 | Yellow is for doing | Accent fills the thing you tap: call buttons, the primary button, the selected tab, a done chip | Yellow text, yellow backgrounds for whole cards or screens |
 | Green is for new | Highlight rings and the "New" badge mark only what you haven't seen. They go away once seen | Green as a success colour, a selected state or decoration |
-| One sticker per screen, at most | The sticker shadow marks the single creating action ("Make a note") | A sticker on each of several equal actions (Audio and Video, every +1) |
+| One sticker per screen, at most | The sticker shadow marks the single creating action ("Make a note") | A sticker on each of several equal actions (Audio and Video, every call button) |
 | One doodle per screen, at most | One static, decorative doodle near the title or on a tile | Several doodles, doodles you can tap, animated doodles |
 | Content brings the colour | Notes, photos and NotePaper pastels carry most of the colour | Tinting chrome with pastels |
-| Never colour alone | "Missed" with a crossed phone; "You read today" next to the check badge | A red icon or green dot as the only signal |
+| Never colour alone | "Missed" with a crossed phone | A red icon or green dot as the only signal |
 | Talk like a person | "Call Sam", "Couldn't reach Sam. Try again" | "Initiate call", "Error 503" |
 
 ## 3. Colour tokens
@@ -223,7 +223,6 @@ All touch targets are at least 44 × 44 pt. Where the visible shape is smaller, 
 ### Avatar
 
 - A circle with the person's initial (heavy weight) in TextPrimary (light) on their NotePaper tint, with an Outline border. Sizes: 56 (partner card), 40, 24 (note tile sender tag).
-- **Did it today badge:** a 15 pt Accent circle with a check, 2 pt Outline, at the bottom right. It always comes with a sentence ("You read today · Sam hasn't yet").
 - **Photo later:** a photo replaces the initial inside the same circle and border, clipped with `.clipShape(Circle())`. Layout doesn't change. Leave room for an image URL on `profiles` when that work starts.
 - Accessibility label: the person's name.
 
@@ -252,7 +251,7 @@ All touch targets are at least 44 × 44 pt. Where the visible shape is smaller, 
 ### Progress bar
 
 - 12 pt tall, pill, 2 pt Outline, Background track, Accent fill, with a 2 pt Outline at the fill's end.
-- It always comes with a text value ("Chapter 12 of 19") and `accessibilityValue`.
+- It always comes with a text value ("Day 12 of 19") and `accessibilityValue`.
 
 ### Week strip (Notes)
 
@@ -334,7 +333,7 @@ These are design-system references, not feature specs. Each tab still gets its o
   - `.success` when a call connects or a note is sent.
   - `.error` on failure.
   - `.impact(weight: .light)` when a sticker drops.
-  - Nothing on ordinary buttons, chips or +1.
+  - Nothing on ordinary buttons or chips.
   - No `.selection` haptic on tabs inside the effects tray. The tab-change haptic is only for the app's tab bar.
   - No haptics on sounds (play, record, save, reorder); `.error` when the mic or a sound fails.
 
@@ -378,7 +377,6 @@ Four SVG assets, drawn once and exported as template-free PDF or SVG in the asse
   - "Note didn't send. It'll go when you're back online"
 - **Destructive actions say exactly what happens:** "Unsend (you have 3 h 12 min)". The confirmation reads "Unsend this note? It disappears from Sam's widget too."
 - **Status sentences sit next to visual signals:**
-  - "You read today · Sam hasn't yet"
   - "You both watched today"
   - "No one has played today"
 - **Buttons say what happens:** "Make a note", "Send", "Done today". Never "Submit" or "OK".
@@ -386,14 +384,13 @@ Four SVG assets, drawn once and exported as template-free PDF or SVG in the asse
 ## 12. Accessibility checklist
 
 - All text pairs pass AA in both modes (section 3). Outlines and rings pass 3:1.
-- Touch targets are at least 44 pt. Call buttons are 56, rows 62, +1 is 48 and chips have a 44 pt hit area.
+- Touch targets are at least 44 pt. Call buttons are 56, rows 62 and chips have a 44 pt hit area.
 - Nothing is shown by colour alone: missed, new, done and selected each have a word or a symbol change.
 - Dynamic Type at all sizes. At accessibility sizes the call pair stacks, the Notes grid becomes one column, and week-strip and month cells cap at `.accessibility1` and use the Large Content Viewer.
 - With Reduce Motion, zooms become fades. Nothing else moves anyway.
 - VoiceOver labels:
   - Avatars use the person's name.
   - Note tiles use the sender, the time and whether it's new.
-  - +1 buttons name the unit.
   - The progress bar gives its value.
   - Doodles are hidden.
 
@@ -405,7 +402,7 @@ Four SVG assets, drawn once and exported as template-free PDF or SVG in the asse
 - "NEW" became "New" (sentence case).
 - Avatar is an initial on a stable per-person NotePaper tint, with a photo later in the same frame.
 - Added the `OnAccent` token (it replaces the "ink on accent" rule) and the NotePaper pastels as tokens.
-- Added the components the draft lacked: chips, +1, progress bar, week strip, widget, sheet.
+- Added the components the draft lacked: chips, progress bar, week strip, widget, sheet.
 - The taste-skill plugin files were read directly. It couldn't be loaded as a skill this session, and `brandkit` is only a "moved" stub. Taken from it:
   - Sentence case instead of tracked capitals.
   - One decided button shape.
