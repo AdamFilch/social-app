@@ -105,17 +105,17 @@ The browser should show the simulator's video (a bundled test clip, since the si
 
 Use a real phone for anything the simulator can't do well, such as pinching and rotating stickers, drawing with your finger, or the camera. The phone talks to the backend running on your Mac.
 
-Your phone can't reach `127.0.0.1` (on the phone, that address means the phone itself), so the app has to use your Mac's local IP address instead.
+Your phone can't reach `127.0.0.1` (on the phone, that address means the phone itself), so the app uses your Mac's local network name instead. The name finds the Mac on whatever IP it has, so you set it up once and it keeps working when you change networks.
 
-1. **Put the phone on the same Wi-Fi as the Mac** and find the Mac's IP:
+1. **Put the phone on the same Wi-Fi as the Mac** and find the Mac's local name:
 
    ```sh
-   ipconfig getifaddr en0
+   scutil --get LocalHostName
    ```
 
-   The rest of these steps use `192.168.1.20` as the example. Use your own IP.
+   The rest of these steps use `YOUR-MAC.local` as the example. Use your own name with `.local` added.
 
-2. **Point the app at the Mac.** Copy the example config and put your IP in it:
+2. **Point the app at the Mac.** Copy the example config and put your Mac's name in it:
 
    ```sh
    cp Config/Local.xcconfig.example Config/Local.xcconfig
@@ -148,7 +148,7 @@ With a free Apple ID, the app stops opening after 7 days. Press ⌘R again to re
 - Check that the phone and the Mac are on the same Wi-Fi. Guest networks often block devices from reaching each other.
 - On the phone, turn on buttercup under Settings › Privacy & Security › Local Network.
 - If macOS asks whether Docker can accept incoming connections, allow it. You can also check System Settings › Network › Firewall.
-- Your Mac's IP can change, for example on a different Wi-Fi network. If it does, update the IP in `Config/Local.xcconfig` (and in `supabase/functions/.env` if you test calls) and run the app again.
+- After the Mac joins a different network, restart `livekit-server` if you test calls, because it picks the address it gives out for calls when it starts. You don't need to edit any config.
 
 ## Testing with one iPhone and a simulator
 
@@ -159,7 +159,7 @@ Your iPhone is one side and a simulator on your Mac is the other. Both talk to t
 2. **Point calls at the Mac.** In `supabase/functions/.env`, set:
 
    ```sh
-   LIVEKIT_URL=ws://192.168.1.20:7880
+   LIVEKIT_URL=ws://YOUR-MAC.local:7880
    ```
 
    This is the address the app gets for joining a call. Leave `LIVEKIT_API_URL` as it is, because the functions use it from inside Docker.
