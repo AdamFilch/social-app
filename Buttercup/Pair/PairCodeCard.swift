@@ -170,7 +170,7 @@ private struct QRTile: View {
         filter.correctionLevel = "M"
         guard let output = filter.outputImage?.applyingFilter("CIFalseColor", parameters: [
             "inputColor0": CIColor(color: UIColor(ink)),
-            "inputColor1": CIColor(color: UIColor(paper))
+            "inputColor1": CIColor(color: UIColor(paper)),
         ]), let cg = context.createCGImage(output, from: output.extent) else { return nil }
         let scale = 8, quiet = 4
         let modules = cg.width

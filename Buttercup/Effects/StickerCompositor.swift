@@ -47,7 +47,7 @@ final class StickerCompositor: @unchecked Sendable {
 
         func surface(_ triangle: Int, _ weights: SIMD3<Float>) -> (point: SIMD3<Float>, normal: SIMD3<Float>)? {
             guard triangle * 3 + 2 < indices.count else { return nil }
-            let v = (0..<3).map { vertices[Int(indices[triangle * 3 + $0])] }
+            let v = (0 ..< 3).map { vertices[Int(indices[triangle * 3 + $0])] }
             let point = v[0] * weights.x + v[1] * weights.y + v[2] * weights.z
             let normal = simd_normalize(simd_cross(v[1] - v[0], v[2] - v[0]))
             return (point, simd_dot(normal, point) < 0 ? -normal : normal)
@@ -56,7 +56,7 @@ final class StickerCompositor: @unchecked Sendable {
         func hit(_ point: CGPoint) -> Anchor? {
             let screen = vertices.map(project)
             var best: (anchor: Anchor, distance: Float)?
-            for triangle in 0..<indices.count / 3 {
+            for triangle in 0 ..< indices.count / 3 {
                 let a = screen[Int(indices[triangle * 3])]
                 let b = screen[Int(indices[triangle * 3 + 1])]
                 let c = screen[Int(indices[triangle * 3 + 2])]
@@ -88,10 +88,10 @@ final class StickerCompositor: @unchecked Sendable {
             let center: SIMD3<Float>
             let normal: SIMD3<Float>
             switch item.anchor {
-            case .surface(let triangle, let weights):
+            case let .surface(triangle, weights):
                 guard let s = surface(triangle, weights) else { return nil }
                 (center, normal) = s
-            case .plane(let point):
+            case let .plane(point):
                 (center, normal) = (point, SIMD3(0, 0, 1))
             }
             guard facing(center, normal) else { return nil }
@@ -144,7 +144,7 @@ final class StickerCompositor: @unchecked Sendable {
         lock.withLock {
             stickers.reversed().first { item in
                 guard let c = placements[item.id]?.corners else { return false }
-                let sides = (0..<4).map { i in
+                let sides = (0 ..< 4).map { i in
                     let a = c[i], b = c[(i + 1) % 4]
                     return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
                 }
@@ -235,7 +235,7 @@ final class StickerCompositor: @unchecked Sendable {
             "inputTopLeft": CIVector(cgPoint: c[0]),
             "inputTopRight": CIVector(cgPoint: c[1]),
             "inputBottomRight": CIVector(cgPoint: c[2]),
-            "inputBottomLeft": CIVector(cgPoint: c[3])
+            "inputBottomLeft": CIVector(cgPoint: c[3]),
         ])
     }
 
@@ -259,7 +259,7 @@ final class StickerCompositor: @unchecked Sendable {
                 kCVPixelBufferWidthKey as String: Int(size.width),
                 kCVPixelBufferHeightKey as String: Int(size.height),
                 kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
-                kCVPixelBufferMetalCompatibilityKey as String: true
+                kCVPixelBufferMetalCompatibilityKey as String: true,
             ]
             var pool: CVPixelBufferPool?
             CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool)

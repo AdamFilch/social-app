@@ -5,7 +5,7 @@ struct PillTabRow<Tab: Hashable>: View {
     @Binding var selection: Tab
     var disabled: Set<Tab> = []
     let title: (Tab) -> String
-    var accessibilityLabel: ((Tab) -> String)? = nil
+    var accessibilityLabel: ((Tab) -> String)?
 
     var body: some View {
         ScrollViewReader { proxy in

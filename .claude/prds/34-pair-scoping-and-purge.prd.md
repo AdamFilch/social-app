@@ -1,4 +1,4 @@
-<!-- # [34]: Pair scoping and purge -->
+# [34]: Pair scoping and purge
 
 **Source:** [architecture/onboarding-pairing.md](../architecture/onboarding-pairing.md) (suggested ticket 3). **Depends on:** [33]: Pairing lifecycle merged, and the spikes [42], [43] and [44] answered. **Blocks:** [41], [32], and the Hobbies backend (which must repeat the pattern).
 

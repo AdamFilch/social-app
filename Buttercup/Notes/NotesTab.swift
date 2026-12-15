@@ -64,7 +64,7 @@ struct NotesTab: View {
                 ScrollView {
                     MonthCalendar(
                         months: months,
-                        weeks: (weeks.first ?? today)...(weeks.last ?? today),
+                        weeks: (weeks.first ?? today) ... (weeks.last ?? today),
                         today: today,
                         notes: monthNotes,
                         myID: session.me?.id,
@@ -122,7 +122,7 @@ struct NotesTab: View {
             guard phase == .active else { return }
             let now = Self.calendar.startOfDay(for: .now)
             if now != today {
-                if selectedDay == today && (!showsMonth || visibleMonth == Self.monthStart(today)) {
+                if selectedDay == today, (!showsMonth || visibleMonth == Self.monthStart(today)) {
                     selectedDay = now
                     showsMonth = false
                 }
@@ -136,13 +136,13 @@ struct NotesTab: View {
         let first = Self.weekStart(session.pairedAt ?? today)
         let last = Self.weekStart(today)
         let count = Self.calendar.dateComponents([.weekOfYear], from: first, to: last).weekOfYear ?? 0
-        return (0...max(count, 0)).compactMap { Self.calendar.date(byAdding: .weekOfYear, value: $0, to: first) }
+        return (0 ... max(count, 0)).compactMap { Self.calendar.date(byAdding: .weekOfYear, value: $0, to: first) }
     }
 
     private var months: [Date] {
         let first = Self.monthStart(session.pairedAt ?? today)
         let count = Self.calendar.dateComponents([.month], from: first, to: Self.monthStart(today)).month ?? 0
-        return (0...max(count, 0)).compactMap { Self.calendar.date(byAdding: .month, value: $0, to: first) }
+        return (0 ... max(count, 0)).compactMap { Self.calendar.date(byAdding: .month, value: $0, to: first) }
     }
 
     static func weekStart(_ date: Date) -> Date {
@@ -168,8 +168,8 @@ struct NotesTab: View {
     private func loadMonth(_ month: Date) async {
         let days = MonthCalendar.days(of: month)
         guard let first = days.first, let last = days.last,
-              let end = Self.calendar.date(byAdding: .day, value: 1, to: last) else { return }
-        guard let rows = try? await store.notes(in: DateInterval(start: first, end: end)) else { return }
+              let end = Self.calendar.date(byAdding: .day, value: 1, to: last),
+              let rows = try? await store.notes(in: DateInterval(start: first, end: end)) else { return }
         withAnimation(.easeOut(duration: 0.15)) { monthNotes[month] = rows }
     }
 
