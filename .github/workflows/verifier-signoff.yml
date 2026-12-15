@@ -22,11 +22,13 @@ jobs:
     permissions:
       statuses: write
       actions: write
+      pull-requests: write
     steps:
       - name: Mark the verifier warnings approved and re-run gate
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ inputs.sha }}
+          PR: ${{ inputs.pr }}
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context=verifier \
@@ -35,3 +37,5 @@ jobs:
           run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --event pull_request --limit 1 --json databaseId --jq '.[0].databaseId')
           job=$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json jobs --jq '.jobs[] | select(.name == "gate") | .databaseId')
           gh run rerun -R "$GITHUB_REPOSITORY" --job "$job"
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --remove-label "needs human"
