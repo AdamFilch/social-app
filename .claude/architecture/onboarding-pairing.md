@@ -291,7 +291,7 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 | Object | Change |
 |---|---|
 | **new** `current_pair_id() returns uuid` | `stable security definer`. The caller's pair where `ended_at is null`. Policies call it as `(select public.current_pair_id())`, so it runs once per statement |
-| `is_paired_with(other)` | Adds `and p.ended_at is null`. That covers the profiles, items, logs, checkins and sounds-bucket delete policies without editing them |
+| `is_paired_with(other)` | Adds `and p.ended_at is null`. That covers the profiles and sounds-bucket delete policies without editing them |
 | RLS `notes select` | `pair_id = (select current_pair_id())`. Insert stays sender-only, and the trigger enforces the pair |
 | RLS `favourites select` | Adds `exists (select 1 from notes n where n.id = note_id)`, which goes through notes RLS |
 | RLS `sounds select / update / delete` | `pair_id = (select current_pair_id())` |

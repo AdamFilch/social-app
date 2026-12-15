@@ -20,7 +20,7 @@ buttercup is a private app for two people. It should feel like something one of 
 | Principle | Do | Don't |
 | --- | --- | --- |
 | Fun is visual, not animated | Outlines, rings, a sticker shadow, one doodle | Springs, bounces, wiggles, confetti, sliding indicators, idle loops |
-| Yellow is for doing | Accent fills the thing you tap: call buttons, the primary button, the selected tab, a done chip | Yellow text, yellow backgrounds for whole cards or screens |
+| Yellow is for doing | Accent fills the thing you tap: call buttons, the primary button, the selected tab | Yellow text, yellow backgrounds for whole cards or screens |
 | Green is for new | Highlight rings and the "New" badge mark only what you haven't seen. They go away once seen | Green as a success colour, a selected state or decoration |
 | One sticker per screen, at most | The sticker shadow marks the single creating action ("Make a note") | A sticker on each of several equal actions (Audio and Video, every call button) |
 | One doodle per screen, at most | One static, decorative doodle near the title or on a tile | Several doodles, doodles you can tap, animated doodles |
@@ -55,11 +55,11 @@ The six existing asset-catalog names first, then proposed additions (*new*). Eac
 
 | Token | Hex | Also used for |
 | --- | --- | --- |
-| NotePaperYellow | #FFE88A | Book cover placeholder |
+| NotePaperYellow | #FFE88A | Avatar tint, note paper colour, default avatar tint |
 | NotePaperPink | #FFC6D9 | Partner's avatar tint (Sam) |
 | NotePaperBlue | #BFDDFF | Your avatar tint (Adam) |
-| NotePaperGreen | #C9EDB6 | Game cover placeholder |
-| NotePaperLilac | #DCCDFF | TV cover placeholder |
+| NotePaperGreen | #C9EDB6 | Avatar tint, note paper colour |
+| NotePaperLilac | #DCCDFF | Avatar tint, note paper colour |
 
 Avatar tints are per person, not per device: each person keeps the same tint on both phones. The tint is saved on the profile (`profiles.avatar_tint`, Q23). Adam starts as blue and his partner as pink.
 
@@ -141,12 +141,12 @@ SF Pro Rounded (T13): set `.fontDesign(.rounded)` once at the root. Use Apple te
 
 | Token | pt | Use |
 | --- | --- | --- |
-| radius.xs | 8 | Cover placeholders |
+| radius.xs | 8 | Small tiles |
 | radius.sm | 12 | Icon tiles (38 pt), week-strip day cells use 14 |
 | radius.note | 20 | Note tiles: matches the small widget corner |
 | radius.card | 22 | Cards, list groups |
 | radius.sheet | 28 | Sheet top corners |
-| radius.pill | full | Every button, chip, badge, tab pill, progress bar |
+| radius.pill | full | Every button, chip, badge, tab pill |
 
 All buttons are pills, one shape for everything you tap. Nested shapes use the outer radius minus the padding.
 
@@ -155,7 +155,7 @@ All buttons are pills, one shape for everything you tap. Nested shapes use the o
 | Token | pt | Use |
 | --- | --- | --- |
 | border.hairline | 1.5 | Row dividers (Divider colour) |
-| border.small | 2 | Chips, icon tiles, small buttons (40 pt), tab pill, avatars ≤ 28 pt, progress bar |
+| border.small | 2 | Chips, icon tiles, small buttons (40 pt), tab pill, avatars ≤ 28 pt |
 | border.default | 2.5 | Cards, buttons, note tiles, avatars ≥ 40 pt, tab bar top edge |
 | ring | 3 + 3 gap | Highlight ring, drawn outside the item's own border |
 
@@ -208,7 +208,7 @@ All touch targets are at least 44 × 44 pt. Where the visible shape is smaller, 
 
 ### Tab bar (T6)
 
-- Surface fill, a 2.5 pt Outline top edge, four equal tabs. Replaces `.background(.bar)` in `ContentView.swift`.
+- Surface fill, a 2.5 pt Outline top edge, three equal tabs. Replaces `.background(.bar)` in `ContentView.swift`.
 - Each tab has its own 60 × 34 pt pill behind a 21 pt icon, with a caption-bold label under it.
 - Selected: the pill fills with Accent and gets a 2 pt Outline, the icon switches to `.fill`, and the label turns TextPrimary. Unselected: no pill fill, TextSecondary.
 - Changing tabs fades the old pill out and the new one in over 0.15 s ease-out. Nothing moves between tabs.
@@ -247,11 +247,6 @@ All touch targets are at least 44 × 44 pt. Where the visible shape is smaller, 
 - System sheet with detents and `.presentationBackground(Surface)`, with 28 pt top corners. Keep the system grabber.
 - **Header row:** "Cancel" as a text button on the left, the title (headline) in the centre, and the confirming action as a small primary pill with the sticker on the right ("Send", "Add").
 - If the sheet has unsaved work (a drawn note), confirm before it is dismissed: "Discard this note?" with "Discard" (destructive) and "Keep drawing".
-
-### Progress bar
-
-- 12 pt tall, pill, 2 pt Outline, Background track, Accent fill, with a 2 pt Outline at the fill's end.
-- It always comes with a text value ("Day 12 of 19") and `accessibilityValue`.
 
 ### Week strip (Notes)
 
@@ -341,7 +336,7 @@ These are design-system references, not feature specs. Each tab still gets its o
 
 - SF Symbols at **semibold** weight, 17–21 pt, so their strokes match 2.5 pt outlines.
 - Use outline symbols by default and `.fill` only for the selected tab and inside Accent call buttons.
-- Icons in tiles: `video`, `phone`, `phone.down` (missed), `book`, `tv`, `gamecontroller`.
+- Icons in tiles: `video`, `phone`, `phone.down` (missed).
 - Actions: `pencil.tip` (make or reply to a note), `checkmark` (done), `trash` (unsend), `heart` (favourite).
 - Every icon has a visible label next to it or an `accessibilityLabel`. Decorative icons beside text are hidden.
 
@@ -371,15 +366,12 @@ Four SVG assets, drawn once and exported as template-free PDF or SVG in the asse
 - **Empty states suggest the next step:**
   - "No calls yet. Give Sam a ring?"
   - "No notes yet. Draw Sam something?"
-  - "Nothing on the go. Add a book?"
 - **Errors say what happened and what to do, with no exclamation marks:**
   - "Couldn't reach Sam. Try again"
   - "Note didn't send. It'll go when you're back online"
 - **Destructive actions say exactly what happens:** "Unsend (you have 3 h 12 min)". The confirmation reads "Unsend this note? It disappears from Sam's widget too."
 - **Status sentences sit next to visual signals:**
-  - "You both watched today"
-  - "No one has played today"
-- **Buttons say what happens:** "Make a note", "Send", "Done today". Never "Submit" or "OK".
+- **Buttons say what happens:** "Make a note", "Send". Never "Submit" or "OK".
 
 ## 12. Accessibility checklist
 
@@ -391,7 +383,6 @@ Four SVG assets, drawn once and exported as template-free PDF or SVG in the asse
 - VoiceOver labels:
   - Avatars use the person's name.
   - Note tiles use the sender, the time and whether it's new.
-  - The progress bar gives its value.
   - Doodles are hidden.
 
 ## 13. Changes from the draft (2026-10-19 run 1)
@@ -402,7 +393,7 @@ Four SVG assets, drawn once and exported as template-free PDF or SVG in the asse
 - "NEW" became "New" (sentence case).
 - Avatar is an initial on a stable per-person NotePaper tint, with a photo later in the same frame.
 - Added the `OnAccent` token (it replaces the "ink on accent" rule) and the NotePaper pastels as tokens.
-- Added the components the draft lacked: chips, progress bar, week strip, widget, sheet.
+- Added the components the draft lacked: chips, week strip, widget, sheet.
 - The taste-skill plugin files were read directly. It couldn't be loaded as a skill this session, and `brandkit` is only a "moved" stub. Taken from it:
   - Sentence case instead of tracked capitals.
   - One decided button shape.
@@ -436,7 +427,6 @@ Applied on 2026-10-19 to [technical-spec.md](technical-spec.md) and [decisions.m
    - `PlusOneButton`
    - `Avatar` (initial now, photo later)
    - `NoteTile`
-   - `ProgressBar`
    - `Doodle` (the four assets)
 5. **Haptics › PressableButtonStyle:** replace "scale 0.96 with a `.snappy` spring" with "fill darkens and sticker offset goes 3 → 0 over 0.1 s ease-out; no scale". The haptic table is unchanged.
 6. **Motion:**
