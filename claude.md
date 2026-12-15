@@ -171,4 +171,11 @@ The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow
 
 Otherwise it writes `not merging #N: <reason>` to the run summary and exits 0. Statuses are tied to the SHA, so any new push, "Update branch" included, needs fresh verifier and code-review runs. A PR whose ⚠️ rows Adam approved in `verifier-signoff` still has them in its comment, so it waits for a hand merge. Label a PR `hold` to keep it open. Branch protection still requires only `gate`, so Adam can always merge by hand. Dry-run the decision with `DRY_RUN=1 .github/automerge.sh <pr>`.
 
+`.github/workflows/pr-labels.yml` keeps two labels in sync:
+
+| Label | Added when | Removed when |
+| --- | --- | --- |
+| `high risk` | A push touches a path in `high-risk-paths.txt` (matched by `.github/high-risk-files.sh`, which `automerge.sh` also uses). Adam merges these by hand | A push leaves no high-risk path |
+| `needs human` | The verifier posts `pending` "needs sign-off" (⚠️ rows only) | The verifier posts `success` or `failure`, a new push arrives, or Adam approves `verifier-signoff` |
+
 The `status` and `workflow_run` triggers run the copy on `main`, so a workflow change only takes effect once merged. A `GITHUB_TOKEN` merge doesn't start `ci.yml` on `main`; the up-to-date rule means the PR's own `gate` already ran against `main`'s head.

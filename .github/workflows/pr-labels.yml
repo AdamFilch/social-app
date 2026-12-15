@@ -1,0 +1,65 @@
+name: PR labels
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  status:
+
+permissions: {}
+
+concurrency:
+  group: pr-labels-${{ github.event.pull_request.number || github.event.sha }}
+
+jobs:
+  high-risk:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Label high-risk PRs, and drop needs human from a new push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          risky=$(.github/high-risk-files.sh "$PR" | head -n 1)
+          if [ -n "$risky" ]; then
+            gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --add-label "high risk"
+            echo "#$PR is high risk: $risky" >>"$GITHUB_STEP_SUMMARY"
+          else
+            gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --remove-label "high risk"
+          fi
+          if [ "$ACTION" = synchronize ]; then
+            gh pr edit "$PR" -R "$GITHUB_REPOSITORY" --remove-label "needs human"
+          fi
+
+  needs-human:
+    if: github.event_name == 'status' && github.event.context == 'verifier'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Mirror the verifier sign-off state as the needs human label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.sha }}
+          STATE: ${{ github.event.state }}
+          DESCRIPTION: ${{ github.event.description }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          prs=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --search "$SHA" --json number,headRefOid --jq ".[] | select(.headRefOid == \"$SHA\") | .number")
+          for pr in $prs; do
+            if [ "$STATE" = pending ] && [[ "$DESCRIPTION" == *"needs sign-off"* ]]; then
+              gh pr edit "$pr" -R "$GITHUB_REPOSITORY" --add-label "needs human"
+            elif [ "$STATE" != pending ]; then
+              gh pr edit "$pr" -R "$GITHUB_REPOSITORY" --remove-label "needs human"
+            fi
+          done
