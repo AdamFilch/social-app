@@ -2,7 +2,7 @@
 
 Settled with Adam on 2026-10-19 in a question round about the open points in the specs.
 
-Hobby tracking was dropped on 2026-12-13 ([51]), so Q1, Q5, Q10, Q15, Q16 and Q19 no longer apply.
+Hobby tracking was dropped on 2026-12-13 ([51]), so Q1, Q5, Q9–Q11, Q13–Q19, Q21 and Q22 no longer apply.
 
 | # | Decision |
 |---|---|

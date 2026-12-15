@@ -34,8 +34,8 @@ The six existing asset-catalog names first, then proposed additions (*new*). Eac
 
 | Token | Light | Dark | Role |
 | --- | --- | --- | --- |
-| Accent | #FFC61A | #FFCB2E | Fill for tappable things: call buttons, primary button, selected tab pill, selected chip, progress fill. Never text. |
-| Background | #FFF8E2 | #1B1814 | Screen ground, icon tiles, progress track |
+| Accent | #FFC61A | #FFCB2E | Fill for tappable things: call buttons, primary button, selected tab pill, selected chip. Never text. |
+| Background | #FFF8E2 | #1B1814 | Screen ground, icon tiles |
 | Surface | #FFFDF5 | #28241F | Cards, list groups, tab bar, sheets, secondary buttons |
 | TextPrimary | #1E2A1A | #FFF8E2 | Titles, body, labels |
 | TextSecondary | #56634F | #B7AC9E | Metadata, unselected tab labels |
@@ -55,11 +55,11 @@ The six existing asset-catalog names first, then proposed additions (*new*). Eac
 
 | Token | Hex | Also used for |
 | --- | --- | --- |
-| NotePaperYellow | #FFE88A | Avatar tint, note paper colour, default avatar tint |
+| NotePaperYellow | #FFE88A | Default avatar tint; ink colour |
 | NotePaperPink | #FFC6D9 | Partner's avatar tint (Sam) |
 | NotePaperBlue | #BFDDFF | Your avatar tint (Adam) |
-| NotePaperGreen | #C9EDB6 | Avatar tint, note paper colour |
-| NotePaperLilac | #DCCDFF | Avatar tint, note paper colour |
+| NotePaperGreen | #C9EDB6 | Avatar tint option; ink colour |
+| NotePaperLilac | #DCCDFF | Avatar tint option; ink colour |
 
 Avatar tints are per person, not per device: each person keeps the same tint on both phones. The tint is saved on the profile (`profiles.avatar_tint`, Q23). Adam starts as blue and his partner as pink.
 
@@ -141,7 +141,6 @@ SF Pro Rounded (T13): set `.fontDesign(.rounded)` once at the root. Use Apple te
 
 | Token | pt | Use |
 | --- | --- | --- |
-| radius.xs | 8 | Small tiles |
 | radius.sm | 12 | Icon tiles (38 pt), week-strip day cells use 14 |
 | radius.note | 20 | Note tiles: matches the small widget corner |
 | radius.card | 22 | Cards, list groups |
@@ -218,7 +217,7 @@ All touch targets are at least 44 × 44 pt. Where the visible shape is smaller, 
 ### Chips
 
 - 36 pt visible, 44 pt hit area, pill, 2 pt Outline, headline-weight 15 pt label.
-- Default: Surface fill. Selected or done: Accent fill, OnAccent text, a leading `checkmark`.
+- Default: Surface fill. Selected: Accent fill, OnAccent text, a leading `checkmark`.
 
 ### Avatar
 
@@ -370,14 +369,13 @@ Four SVG assets, drawn once and exported as template-free PDF or SVG in the asse
   - "Couldn't reach Sam. Try again"
   - "Note didn't send. It'll go when you're back online"
 - **Destructive actions say exactly what happens:** "Unsend (you have 3 h 12 min)". The confirmation reads "Unsend this note? It disappears from Sam's widget too."
-- **Status sentences sit next to visual signals:**
 - **Buttons say what happens:** "Make a note", "Send". Never "Submit" or "OK".
 
 ## 12. Accessibility checklist
 
 - All text pairs pass AA in both modes (section 3). Outlines and rings pass 3:1.
 - Touch targets are at least 44 pt. Call buttons are 56, rows 62 and chips have a 44 pt hit area.
-- Nothing is shown by colour alone: missed, new, done and selected each have a word or a symbol change.
+- Nothing is shown by colour alone: missed, new and selected each have a word or a symbol change.
 - Dynamic Type at all sizes. At accessibility sizes the call pair stacks, the Notes grid becomes one column, and week-strip and month cells cap at `.accessibility1` and use the Large Content Viewer.
 - With Reduce Motion, zooms become fades. Nothing else moves anyway.
 - VoiceOver labels:
@@ -424,7 +422,6 @@ Applied on 2026-10-19 to [technical-spec.md](technical-spec.md) and [decisions.m
    - `StickerShadow` modifier
    - `HighlightRing` modifier
    - `Chip`
-   - `PlusOneButton`
    - `Avatar` (initial now, photo later)
    - `NoteTile`
    - `Doodle` (the four assets)

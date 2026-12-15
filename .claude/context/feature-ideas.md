@@ -4,7 +4,7 @@ Oct 18, 2026 · @Adam
 
 ## Overview
 
-buttercup is a private iPhone app for Adam and his partner, with 1:1 video calls, Locket-style notes on a widget and a shared reading tracker. Opening it to other people and adding group calls come later, so v1 choices shouldn't block them.
+buttercup is a private iPhone app for Adam and his partner, with 1:1 video calls, Locket-style notes on a widget. Opening it to other people and adding group calls come later, so v1 choices shouldn't block them.
 
 - **Install:** TestFlight or Xcode on a paid Apple Developer account ($99/yr). No App Store review needed for v1.
 - **Stack:** Swift + SwiftUI, LiveKit for calls, Supabase for the backend. iPhone first, Mac later.
@@ -30,6 +30,5 @@ Going public, group calls and the Mac app all come after the two-person version 
 - **Group calls:** the same call setup, with more people in a room.
 
 * [x] Which sticker set should come first? Emoji, text and image stickers.
-* [x] Is the Mac Books helper worth building? Kept as a later idea.
 
 All decisions from 2026-10-19 are in [decisions.md](decisions.md).

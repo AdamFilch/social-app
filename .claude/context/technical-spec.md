@@ -46,7 +46,7 @@ Full brand guide: [design.md](design.md). Mockup: [design-directions](https://cl
   - `PillButtonStyle` (primary, call, secondary, small, text, destructive). Every button is a pill.
   - `StickerShadow` modifier, used at most once per screen and only on its single create action.
   - `HighlightRing` modifier.
-  - `Chip`, `PlusOneButton`.
+  - `Chip`.
   - `Avatar`: an initial on the person's `avatar_tint` now, a photo later.
   - `NoteTile`.
   - `Doodle`: `doodle-flower`, `doodle-sparkle`, `doodle-tape` and `doodle-squiggle`, at most one per screen.
@@ -66,7 +66,7 @@ Minimal. Tab changes get only `.selection`, the lightest haptic. Ordinary button
 - Custom bottom tab bar (Calling / Notes / Sounds) that replaces the system Liquid Glass bar, whose stretchy selection animation felt jarring. Each tab has its own pill. Changing tabs cross-fades the old and new pills over 0.15 s ease-out, and no indicator moves between them. The selected icon uses its `.fill` variant. The bar has a Surface background with a 2.5 pt `Outline` top edge.
 - Highlight and selection rings fade in over 0.15 s ease-out. Nothing idles, loops or animates on appear.
 - Cards (a note, a call) open into their detail screen with a zoom transition (`.navigationTransition(.zoom)` + `.matchedTransitionSource`).
-- Creating something (note, item, call options) opens a sheet with detents.
+- Creating something (note, call options) opens a sheet with detents.
 - Default animation is `.smooth` with no bounce; with Reduce Motion on, zooms and slides become fades.
 
 ### Sync and offline
