@@ -127,7 +127,14 @@ Deno.test("apns.ts: signs an ES256 JWT, picks the host per apns_env, and never t
   let fail = false;
   globalThis.fetch = (input, init) => {
     const u = String(input instanceof Request ? input.url : input);
-    if (!u.includes("push.apple.com")) return realFetch(input, init);
+    let hostname: string;
+    try {
+      hostname = new URL(u).hostname;
+    } catch {
+      return realFetch(input, init);
+    }
+    const isApnsHost = hostname === "api.push.apple.com" || hostname === "api.sandbox.push.apple.com";
+    if (!isApnsHost) return realFetch(input, init);
     seen.push({ url: u, init: init! });
     return fail ? Promise.reject(new TypeError("network down")) : Promise.resolve(new Response(null, { status: 200 }));
   };
