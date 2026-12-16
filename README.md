@@ -1,8 +1,8 @@
 # buttercup
 
-A private iPhone app for two people: audio and video calls with face effects, a notes widget, and shared hobby tracking. It's built in Swift and SwiftUI for iOS 18 and newer, with a Supabase backend and LiveKit for calls. See [.claude/context/product.md](.claude/context/product.md) for the full picture.
+A private iPhone app for two people: audio and video calls with face effects and a notes widget. It's built in Swift and SwiftUI for iOS 18 and newer, with a Supabase backend and LiveKit for calls. See [.claude/context/product.md](.claude/context/product.md) for the full picture.
 
-**Status:** the backend, sign-in, pairing and calls work. Calls only ring while the other person has the app open; ringing a closed or locked phone comes later with CallKit. Notes and hobbies are still being built.
+**Status:** the backend, sign-in, pairing and calls work. Calls only ring while the other person has the app open; ringing a closed or locked phone comes later with CallKit. Notes are still being built.
 
 ## Requirements
 

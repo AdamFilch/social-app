@@ -2,6 +2,8 @@
 
 Settled with Adam on 2026-10-19 in a question round about the open points in the specs.
 
+Hobby tracking was dropped on 2026-12-13 ([51]), so Q1, Q5, Q9–Q11, Q13–Q19, Q21 and Q22 no longer apply.
+
 | # | Decision |
 |---|---|
 | Q1 | Hobby tracking uses a general hobby model; reading is the first hobby |
@@ -23,7 +25,7 @@ Settled with Adam on 2026-10-19 in a question round about the open points in the
 | Q17 | Games track both percent complete and hours played |
 | Q18 | Widget shows each person's most recently logged item, with an option to pin one item |
 | Q19 | "Did it today" is per hobby; +1 is per item |
-| Q20 | Notes, sounds, call history and hobby logs are kept for as long as the pair lasts; when a pair ends they are hidden from both people at once and purged (rows and files) 7 days after leaving, unless the same two people pair again within those 7 days |
+| Q20 | Notes, sounds and call history are kept for as long as the pair lasts; when a pair ends they are hidden from both people at once and purged (rows and files) 7 days after leaving, unless the same two people pair again within those 7 days |
 | Q21 | Game +1 adds one hour; percent is set by hand in the app |
 | Q22 | TV +1 moves to the next episode and rolls into the next season using TMDB episode counts |
 | Q23 | Each person's avatar is an initial on a pastel tint saved on their profile; a photo comes later |
@@ -38,7 +40,7 @@ Settled with Adam on 2026-10-19 in a question round about the open points in the
 | T3 | Minimal haptics: `.selection` on tab change only, no haptic on ordinary buttons (visual spring press only); `.success` on call connected and note sent, `.error` on failure, a light tap when a sticker drops |
 | T4 | Custom brand look, not standard Liquid Glass |
 | T5 | Colours are named tokens in the asset catalog; Adam picks the values later |
-| T6 | Custom bottom tab bar (Calling / Notes / Hobbies) with a quiet 0.15 s colour fade, no sliding; zoom transitions and springs into detail screens |
+| T6 | Custom bottom tab bar (Calling / Notes / Sounds) with a quiet 0.15 s colour fade, no sliding; zoom transitions and springs into detail screens |
 | T7 | Plain SwiftUI, an `@Observable` store per feature, async/await; only packages are LiveKit and supabase-swift |
 | T8 | SwiftData cache in the App Group, read directly by widgets |
 | T9 | Supabase Realtime while the app is open; pushes and widget pushes when closed |
