@@ -81,7 +81,7 @@ public final class Outbox {
         repeat {
             again = false
             let actions = (try? context.fetch(FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
-            for action in actions where started == generation {
+            for action in actions {
                 action.attempts += 1
                 let sent = await (try? perform(action)) != nil
                 guard started == generation else { break }

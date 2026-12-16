@@ -43,4 +43,10 @@ struct ResetTests {
         #expect(SessionStore.ended(previous: sam, current: sam, leftOnPurpose: false) == nil)
         #expect(SessionStore.ended(previous: nil, current: nil, leftOnPurpose: false) == nil)
     }
+
+    @Test func failedLeaveKeepsIntentUntilServerConfirmsStillPaired() {
+        #expect(SessionStore.keepsLeaveIntent(paired: nil))
+        #expect(SessionStore.keepsLeaveIntent(paired: false))
+        #expect(!SessionStore.keepsLeaveIntent(paired: true))
+    }
 }

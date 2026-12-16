@@ -265,6 +265,7 @@ public final class CallStore: NSObject {
         if errorCode(error) == "not_paired" {
             leave()
             await session.refresh()
+            if session.partner != nil { failure = .unreachable }
             return
         }
         failure = errorCode(error) == "busy" ? .busy : .unreachable

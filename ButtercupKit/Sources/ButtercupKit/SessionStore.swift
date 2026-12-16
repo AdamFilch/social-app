@@ -120,7 +120,7 @@ public final class SessionStore {
         pairedAt = pairs?.first?["created_at"]
         if previousPartner != nil, partner == nil {
             endedPartner = Self.ended(previous: previousPartner, current: partner, leftOnPurpose: leftOnPurpose)
-            endedTint = previousTint
+            if endedPartner != nil { endedTint = previousTint }
             await onPairEnded?()
         }
         if partner != nil {
@@ -282,11 +282,9 @@ public final class SessionStore {
         do {
             try await client.rpc("leave_pair").execute()
         } catch {
-            await refresh()
-            if partner != nil {
-                leftOnPurpose = false
-                throw error
-            }
+            let paired = await isPaired()
+            leftOnPurpose = Self.keepsLeaveIntent(paired: paired)
+            if paired != false { throw error }
         }
         partner = nil
         pairedAt = nil
@@ -328,6 +326,10 @@ public final class SessionStore {
 extension SessionStore {
     nonisolated static func ended(previous: Profile?, current: Profile?, leftOnPurpose: Bool) -> Profile? {
         current == nil && !leftOnPurpose ? previous : nil
+    }
+
+    nonisolated static func keepsLeaveIntent(paired: Bool?) -> Bool {
+        paired != true
     }
 
     private struct Saved: Codable {
