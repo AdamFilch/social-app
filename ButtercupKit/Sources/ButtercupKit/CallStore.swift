@@ -45,6 +45,7 @@ public final class CallStore: NSObject {
         epoch += 1
         leave()
         history = nil
+        failure = nil
     }
 
     public func listen() async {
@@ -269,7 +270,9 @@ public final class CallStore: NSObject {
         failure = errorCode(error) == "busy" ? .busy : .unreachable
         await end()
     }
+}
 
+extension CallStore {
     private struct Response: Decodable {
         let call: Call
         let token: String?

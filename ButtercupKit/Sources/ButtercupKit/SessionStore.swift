@@ -77,6 +77,7 @@ public final class SessionStore {
     public private(set) var accepting = false
     private var restoredHint: Bool?
     private var unpairedSince = Date()
+    private var leftOnPurpose = false
     private var pendingInviteCode: String? {
         get { UserDefaults.standard.string(forKey: "pendingInviteCode") }
         set {
@@ -99,7 +100,7 @@ public final class SessionStore {
         do {
             user = try await client.auth.session.user
         } catch {
-            if error is URLError, client.auth.currentSession != nil { return restore() }
+            if client.auth.currentSession != nil { return restore() }
             me = nil
             partner = nil
             pairedAt = nil
@@ -117,17 +118,21 @@ public final class SessionStore {
         partner = profiles.first { $0.id != user.id }
         let pairs: [[String: Date]]? = try? await client.from("pairs").select("created_at").is("ended_at", value: nil).execute().value
         pairedAt = pairs?.first?["created_at"]
-        if let previousPartner, partner == nil {
-            endedPartner = previousPartner
+        if previousPartner != nil, partner == nil {
+            endedPartner = Self.ended(previous: previousPartner, current: partner, leftOnPurpose: leftOnPurpose)
             endedTint = previousTint
-            save()
             await onPairEnded?()
         }
         if partner != nil {
             endedPartner = nil
             endedTint = nil
+            leftOnPurpose = false
         }
         save()
+        applyState(was: was)
+    }
+
+    private func applyState(was: State) {
         if me?.displayName.isEmpty ?? true {
             state = .needsName
         } else if partner == nil {
@@ -273,7 +278,16 @@ public final class SessionStore {
     }
 
     public func leavePair() async throws {
-        try await client.rpc("leave_pair").execute()
+        leftOnPurpose = true
+        do {
+            try await client.rpc("leave_pair").execute()
+        } catch {
+            await refresh()
+            if partner != nil {
+                leftOnPurpose = false
+                throw error
+            }
+        }
         partner = nil
         pairedAt = nil
         save()
@@ -281,6 +295,7 @@ public final class SessionStore {
         state = .unpaired
         await onPairEnded?()
         await refresh()
+        leftOnPurpose = false
     }
 
     public func dismissEnded() {
@@ -298,8 +313,21 @@ public final class SessionStore {
         inviteError = nil
         prefill = nil
         try? await client.auth.signOut()
-        await onPairEnded?()
         await refresh()
+    }
+
+    private func pickTintIfNeeded() async {
+        guard let me, let partner else { return }
+        let collides = me.avatarTint == partner.avatarTint && me.createdAt > partner.createdAt
+        guard me.avatarTint == nil || collides,
+              let tint = Self.tints.first(where: { $0 != partner.avatarTint }) else { return }
+        _ = try? await client.from("profiles").update(["avatar_tint": tint]).eq("id", value: me.id).execute()
+    }
+}
+
+extension SessionStore {
+    nonisolated static func ended(previous: Profile?, current: Profile?, leftOnPurpose: Bool) -> Profile? {
+        current == nil && !leftOnPurpose ? previous : nil
     }
 
     private struct Saved: Codable {
@@ -311,7 +339,10 @@ public final class SessionStore {
     }
 
     private func save() {
-        Self.defaults?.set(try? JSONEncoder().encode(Saved(me: me, partner: partner, pairedAt: pairedAt, endedPartner: endedPartner, endedTint: endedTint)), forKey: Self.savedKey)
+        let saved = Saved(
+            me: me, partner: partner, pairedAt: pairedAt, endedPartner: endedPartner, endedTint: endedTint
+        )
+        Self.defaults?.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
     }
 
     private static let savedKey = "session"
@@ -338,13 +369,5 @@ public final class SessionStore {
         state = me?.displayName.isEmpty ?? true ? .needsName : partner == nil ? .unpaired : .ready
         if state == .unpaired { unpairedSince = .now }
         return true
-    }
-
-    private func pickTintIfNeeded() async {
-        guard let me, let partner else { return }
-        let collides = me.avatarTint == partner.avatarTint && me.createdAt > partner.createdAt
-        guard me.avatarTint == nil || collides,
-              let tint = Self.tints.first(where: { $0 != partner.avatarTint }) else { return }
-        _ = try? await client.from("profiles").update(["avatar_tint": tint]).eq("id", value: me.id).execute()
     }
 }

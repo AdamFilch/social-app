@@ -38,7 +38,7 @@ struct SettingsView: View {
                             leaveName = session.partner?.displayName ?? ""
                             confirmsLeave = true
                         }
-                            .disabled(!notes.outbox.isOnline)
+                        .disabled(!notes.outbox.isOnline)
                     }
                     Button("Sign out", role: .destructive) { Task { await session.signOut() } }
                 } header: {
@@ -50,7 +50,10 @@ struct SettingsView: View {
             .overlay {
                 DialogCard(isPresented: Binding(get: { confirmsLeave }, set: { if !leaving { confirmsLeave = $0 } })) {
                     Text("Leave your pair with \(leaveName)?").font(.title3.weight(.heavy))
-                    Text("You'll both lose access to your notes, sounds and calls. Pair with \(leaveName) again within 7 days to get them back.")
+                    Text(
+                        "You'll both lose access to your notes, sounds and calls. "
+                            + "Pair with \(leaveName) again within 7 days to get them back."
+                    )
                     if leaveFailed {
                         Text("Couldn't leave. Check your connection and try again")
                             .font(.subheadline)

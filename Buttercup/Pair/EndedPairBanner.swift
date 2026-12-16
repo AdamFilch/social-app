@@ -7,7 +7,8 @@ struct EndedPairBanner: View {
     let onDismiss: () -> Void
 
     private var message: String {
-        "Your notes, sounds and calls with \(partner.displayName) are hidden. Pair with \(partner.displayName) again within 7 days to get them back."
+        "Your notes, sounds and calls with \(partner.displayName) are hidden. "
+            + "Pair with \(partner.displayName) again within 7 days to get them back."
     }
 
     var body: some View {

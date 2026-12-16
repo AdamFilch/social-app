@@ -81,19 +81,16 @@ public final class Outbox {
         repeat {
             again = false
             let actions = (try? context.fetch(FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
-            for action in actions {
-                guard started == generation else { break }
+            for action in actions where started == generation {
                 action.attempts += 1
-                do {
-                    try await perform(action)
-                    guard started == generation else { break }
-                    context.delete(action)
-                } catch {}
+                let sent = await (try? perform(action)) != nil
                 guard started == generation else { break }
+                if sent { context.delete(action) }
                 try? context.save()
             }
         } while again && started == generation
         flushing = false
+        if again { Task { await flush() } }
         if notPaired { onNotPaired?() }
     }
 
