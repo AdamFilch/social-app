@@ -28,9 +28,10 @@ serve(async (me, { kind }) => {
     const { data: call, error } = await admin.from("calls")
       .insert({ id, room_name: id, caller_id: me, callee_id: partner, kind, status: "ringing" }).select().single();
     if (!error) {
+      const jwt = await token(me, id);
       const { data: caller } = await admin.from("profiles").select("display_name").eq("id", me).maybeSingle();
       await pushVoip(partner, { type: "ring", call_id: id, caller_name: caller?.display_name ?? "", kind });
-      return { call, token: await token(me, id), livekit_url: livekitUrl };
+      return { call, token: jwt, livekit_url: livekitUrl };
     }
     if (error.code !== "23505" || attempt > 0) throw error;
   }

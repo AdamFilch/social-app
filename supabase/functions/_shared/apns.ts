@@ -6,15 +6,23 @@ const HOSTS: Record<string, string> = {
 };
 const TOKEN_TTL_MS = 50 * 60 * 1000;
 
-let cached: { jwt: string; at: number } | null = null;
+let cached: { jwt: Promise<string>; at: number } | null = null;
 
 const b64url = (data: ArrayBuffer | string) => {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
 
-async function providerToken(): Promise<string> {
-  if (cached && Date.now() - cached.at < TOKEN_TTL_MS) return cached.jwt;
+function providerToken(): Promise<string> {
+  if (!cached || Date.now() - cached.at >= TOKEN_TTL_MS) {
+    const jwt = signToken();
+    cached = { jwt, at: Date.now() };
+    jwt.catch(() => cached = null);
+  }
+  return cached.jwt;
+}
+
+async function signToken(): Promise<string> {
   const pem = Deno.env.get("APNS_PRIVATE_KEY")!.replace(/-----[^-]+-----|\s/g, "");
   const key = await crypto.subtle.importKey(
     "pkcs8",
@@ -28,9 +36,7 @@ async function providerToken(): Promise<string> {
     b64url(JSON.stringify({ iss: Deno.env.get("APNS_TEAM_ID"), iat }))
   }`;
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(input));
-  const jwt = `${input}.${b64url(sig)}`;
-  cached = { jwt, at: Date.now() };
-  return jwt;
+  return `${input}.${b64url(sig)}`;
 }
 
 type Device = { id: string; voip_token: string; apns_env: string };
@@ -38,7 +44,7 @@ type Device = { id: string; voip_token: string; apns_env: string };
 async function send(device: Device, payload: Record<string, unknown>) {
   try {
     const host = HOSTS[device.apns_env];
-    const relay = Deno.env.get("APNS_RELAY_URL");
+    const relay = new URL(Deno.env.get("SUPABASE_URL")!).protocol === "http:" && Deno.env.get("APNS_RELAY_URL") || undefined;
     const headers: Record<string, string> = {
       authorization: `bearer ${relay ? "relay" : await providerToken()}`,
       "apns-push-type": "voip",
