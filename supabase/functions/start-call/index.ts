@@ -1,4 +1,5 @@
 import { active, admin, type Call, HttpError, must, serve, transition } from "../_shared/supabase.ts";
+import { pushVoip } from "../_shared/apns.ts";
 import { livekitUrl, roomHasParticipants, token } from "../_shared/livekit.ts";
 
 serve(async (me, { kind }) => {
@@ -26,7 +27,11 @@ serve(async (me, { kind }) => {
     const id = crypto.randomUUID();
     const { data: call, error } = await admin.from("calls")
       .insert({ id, room_name: id, caller_id: me, callee_id: partner, kind, status: "ringing" }).select().single();
-    if (!error) return { call, token: await token(me, id), livekit_url: livekitUrl };
+    if (!error) {
+      const { data: caller } = await admin.from("profiles").select("display_name").eq("id", me).maybeSingle();
+      await pushVoip(partner, { type: "ring", call_id: id, caller_name: caller?.display_name ?? "", kind });
+      return { call, token: await token(me, id), livekit_url: livekitUrl };
+    }
     if (error.code !== "23505" || attempt > 0) throw error;
   }
 });
