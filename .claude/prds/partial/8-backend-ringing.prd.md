@@ -166,4 +166,4 @@ A end-call cancelled ─► cancel push ─► B ends CallKit call ─► local 
 - Adam: do the Manual setup, `supabase secrets set`, deploy, and check AC6 together with [8] Frontend AC1 (open-items row 13).
 - Open question about the missed-call notification stays in open-items row 25.
 
-*Status: PARTIAL — PR #PR*
+*Status: PARTIAL — PR #68*
