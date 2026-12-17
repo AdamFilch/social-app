@@ -113,8 +113,10 @@ public final class CallStore: NSObject {
     public func answer() async {
         guard phase == .incoming, let call else { return }
         phase = .connecting
+        let started = epoch
         do {
             let response = try await invoke("answer-call", ["call_id": call.id.uuidString])
+            guard started == epoch else { return leave() }
             self.call = response.call
             try await join(response, camera: call.isVideo)
         } catch where errorCode(error) == "call_not_ringing" {
