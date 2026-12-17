@@ -29,6 +29,7 @@ public final class SoundsStore {
     private static let listURL = directory.appending(path: "list.json")
 
     public private(set) var cached: [SoundRecord]?
+    private var epoch = 0
     private let client: SupabaseClient
 
     public init(client: SupabaseClient) {
@@ -36,12 +37,20 @@ public final class SoundsStore {
         cached = (try? Data(contentsOf: Self.listURL)).flatMap { try? JSONDecoder().decode([SoundRecord].self, from: $0) }
     }
 
+    public func reset() {
+        epoch += 1
+        cached = nil
+        try? FileManager.default.removeItem(at: Self.directory)
+    }
+
     public func sounds() async throws -> [SoundRecord] {
+        let started = epoch
         let rows: [SoundRecord] = try await client.from("sounds")
             .select("id, sender_id, title, emoji, audio_path, duration_ms, trim_start_ms, trim_end_ms, position")
             .order("position")
             .execute()
             .value
+        guard started == epoch else { return rows }
         cached = rows
         try? FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
         try? JSONEncoder().encode(rows).write(to: Self.listURL, options: .atomic)
@@ -62,7 +71,9 @@ public final class SoundsStore {
     public func file(for sound: SoundRecord) async throws -> URL {
         let url = localURL(for: sound)
         if FileManager.default.fileExists(atPath: url.path()) { return url }
+        let started = epoch
         let data = try await client.storage.from("sounds").download(path: sound.audioPath)
+        guard started == epoch else { throw CancellationError() }
         try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
         return url

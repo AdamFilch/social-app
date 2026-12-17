@@ -35,9 +35,17 @@ public final class CallStore: NSObject {
     private var timeout: Task<Void, Never>?
     private var listening = false
     private var reconnecting = false
+    private var epoch = 0
 
     public init(session: SessionStore) {
         self.session = session
+    }
+
+    public func reset() {
+        epoch += 1
+        leave()
+        history = nil
+        failure = nil
     }
 
     public func listen() async {
@@ -70,11 +78,13 @@ public final class CallStore: NSObject {
     }
 
     public func loadHistory() async {
-        history = try? await session.client.from("calls").select()
+        let started = epoch
+        let rows: [Call]? = try? await session.client.from("calls").select()
             .order("created_at", ascending: false)
             .limit(50)
             .execute()
             .value
+        if started == epoch { history = rows }
     }
 
     public func startCall(video: Bool) async {
@@ -103,8 +113,10 @@ public final class CallStore: NSObject {
     public func answer() async {
         guard phase == .incoming, let call else { return }
         phase = .connecting
+        let started = epoch
         do {
             let response = try await invoke("answer-call", ["call_id": call.id.uuidString])
+            guard started == epoch else { return leave() }
             self.call = response.call
             try await join(response, camera: call.isVideo)
         } catch where errorCode(error) == "call_not_ringing" {
@@ -252,10 +264,18 @@ public final class CallStore: NSObject {
     }
 
     private func fail(_ error: Error) async {
+        if errorCode(error) == "not_paired" {
+            leave()
+            await session.refresh()
+            if session.partner != nil { failure = .unreachable }
+            return
+        }
         failure = errorCode(error) == "busy" ? .busy : .unreachable
         await end()
     }
+}
 
+extension CallStore {
     private struct Response: Decodable {
         let call: Call
         let token: String?
