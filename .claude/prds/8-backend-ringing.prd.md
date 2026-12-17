@@ -21,7 +21,7 @@ Adds an APNs helper to the Edge Functions (`_shared/apns.ts`: ES256 JWT from the
 - `supabase functions deploy start-call answer-call end-call` + `supabase secrets set` (D37)
 
 **Out of scope**
-- Alert pushes (`push-partner`, notes, hobbies) — later tickets
+- Alert pushes (`push-partner`, notes) — later tickets
 - Missed-call alert push — local instead (D43)
 
 ## Manual setup (Adam, before the developer starts)

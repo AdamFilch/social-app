@@ -1,6 +1,6 @@
 # [34]: Pair scoping and purge
 
-**Source:** [architecture/onboarding-pairing.md](../architecture/onboarding-pairing.md) (suggested ticket 3). **Depends on:** [33]: Pairing lifecycle merged, and the spikes [42], [43] and [44] answered. **Blocks:** [41], [32], and the Hobbies backend (which must repeat the pattern).
+**Source:** [architecture/onboarding-pairing.md](../architecture/onboarding-pairing.md) (suggested ticket 3). **Depends on:** [33]: Pairing lifecycle merged, and the spikes [42], [43] and [44] answered. **Blocks:** [41] and [32].
 
 Today a new partner would see the old partner's notes, sounds and calls, because they are visible by sender and caller, not by pair. This ticket scopes notes, sounds and calls to the pair they were made in. When a pair ends, its content disappears for both people at once. If the same two pair again within 7 days it comes back. After 7 days a daily job deletes the rows and the storage files.
 
@@ -9,7 +9,6 @@ Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and mo
 
 ## Users
 - **Primary**: two paired people, and the one who left, and their ex.
-- **Not for**: the Hobbies tables. Their backend adds `pair_id` with `set_pair_id()` and joins the purge.
 
 ## Scope
 **MVP**
@@ -20,7 +19,6 @@ Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and mo
 - pgTAP (paired, partner, stranger, ex) and Deno tests
 
 **Out of scope**
-- Hobbies tables: the Hobbies backend
 - Immediate purge on account deletion: [32]
 - Making the sound-delete storage policy row-based: arch Risks, only if the outbox order changes
 - Offline notes cache: arch D16 (open item 7)
@@ -43,7 +41,7 @@ Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and mo
 ## Decision Log
 | #  | Decision | Choice | Why | Decided by |
 |----|----------|--------|-----|------------|
-| Arch D14 | Data on leave | Notes, sounds, calls (and later hobbies) hidden from both at once by `pair_id`, purged with rows and files 7 days after `ended_at`. Same-person re-pair within 7 days restores. Purge = `pg_cron` daily + an Edge Function using the Storage API | | User |
+| Arch D14 | Data on leave | Notes, sounds and calls hidden from both at once by `pair_id`, purged with rows and files 7 days after `ended_at`. Same-person re-pair within 7 days restores. Purge = `pg_cron` daily + an Edge Function using the Storage API | | User |
 | Arch D12 | Hosted data | Start fresh. Only the local seed pair needs a backfill | | User |
 | Arch D16 | Offline notes cache | Out of scope | | User |
 | A1 | `set_pair_id()` source of truth | The **sender's** active pair, read from `sender_id` (not `auth.uid()`), overwriting any client value; raises `not_paired` when none | Seed inserts as superuser must work; a client can't attach a row to another pair | Claude — from the architecture |

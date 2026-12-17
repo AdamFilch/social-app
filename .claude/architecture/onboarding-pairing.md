@@ -20,7 +20,7 @@ Whoever acts first is the receiver. Entering, pasting or scanning a code, or tap
 
 An invite lives 1 hour. Each user has one live invite at a time, and "New code" cancels the old one. Five failed code attempts within 10 minutes lock a user out of code checks until the window passes.
 
-**Leaving.** Settings › Leave pair works online only. It ends the pair softly: `pairs.ended_at` is set and the row stays. Notes, sounds, calls and (later) hobbies of that pair are hidden from both people at once. If the same two people pair again within 7 days, everything comes back. Otherwise a daily job deletes the pair's rows and storage files 7 days after it ended.
+**Leaving.** Settings › Leave pair works online only. It ends the pair softly: `pairs.ended_at` is set and the row stays. Notes, sounds and calls of that pair are hidden from both people at once. If the same two people pair again within 7 days, everything comes back. Otherwise a daily job deletes the pair's rows and storage files 7 days after it ended.
 
 The partner learns about it on their next refresh: the app comes to the front, the connection returns, or a write fails with `not_paired`. Their app then clears its local data and shows the Pair screen with "{name} ended your pair".
 
@@ -229,7 +229,6 @@ Widgets aren't built yet. When they are, they must reload their timelines here t
 | Favourites | Hidden with their notes | Back | Deleted (cascade from notes) |
 | Sounds and files | Hidden from both | Back | Rows and files deleted |
 | Calls | Hidden from both | Back | Rows deleted |
-| Hobbies (future) | Hidden from both: the Hobbies backend adds `pair_id` with the same trigger | Back | Deleted |
 | Profiles | Each keeps their own. The ex's profile becomes unreadable (`is_paired_with`) | — | Kept |
 | `pairs` row | `ended_at` set | `ended_at` back to null | Deleted last |
 
@@ -292,7 +291,7 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 | Object | Change |
 |---|---|
 | **new** `current_pair_id() returns uuid` | `stable security definer`. The caller's pair where `ended_at is null`. Policies call it as `(select public.current_pair_id())`, so it runs once per statement |
-| `is_paired_with(other)` | Adds `and p.ended_at is null`. That covers the profiles, items, logs, checkins and sounds-bucket delete policies without editing them |
+| `is_paired_with(other)` | Adds `and p.ended_at is null`. That covers the profiles and sounds-bucket delete policies without editing them |
 | RLS `notes select` | `pair_id = (select current_pair_id())`. Insert stays sender-only, and the trigger enforces the pair |
 | RLS `favourites select` | Adds `exists (select 1 from notes n where n.id = note_id)`, which goes through notes RLS |
 | RLS `sounds select / update / delete` | `pair_id = (select current_pair_id())` |
@@ -346,7 +345,7 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 - With no active pair it does nothing and returns, so it's safe to repeat.
 - Raises `not_authenticated`.
 
-**Unchanged signatures:** `reorder_sounds`, `unsend_note` and the hobby RPCs.
+**Unchanged signatures:** `reorder_sounds` and `unsend_note`.
 
 ### Edge Functions
 
@@ -417,7 +416,6 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 - **Builds on:** PRD 2 (pairing), PRD 3 (calls backend), PRD 17 (notes read path), PRD 21 (sounds backend).
 - **Must change with it:** `start-call`, `SoundsStore`, `NotesStore`, `CallStore`, `Outbox`, `seed.sql`, `rls_rpc.test.sql`, `sounds.test.sql`, `calls_rules.test.sql` and the function tests.
 - **Depends on this:**
-  - the Hobbies backend, which must add `pair_id` with `set_pair_id()` to `items`, `logs` and `checkins`, include them in the purge, and scope their RLS;
   - Widgets, which must reload on the reset;
   - Universal Links (later PRD);
   - account deletion (see Open questions).
@@ -524,7 +522,7 @@ These were not part of the Decision Log and are left for the user:
 | D11 | Test sign-in | `#if DEBUG` one-tap buttons for 1A↔1B, 2A↔2B (paired), 3A, 3B (unpaired), password sign-in on the local stack |
 | D12 | Existing hosted accounts | Start fresh |
 | D13 | Leave | Settings › Leave pair, online only. Soft end with `pairs.ended_at` |
-| D14 | Data on leave | Notes, sounds, calls and hobbies (future) hidden from both at once (`pair_id` scope) and purged, rows and files, 7 days after `ended_at`. Same-person re-pair within 7 days restores them. Purge = `pg_cron` daily + an Edge Function using the Storage API |
+| D14 | Data on leave | Notes, sounds and calls hidden from both at once (`pair_id` scope) and purged, rows and files, 7 days after `ended_at`. Same-person re-pair within 7 days restores them. Purge = `pg_cron` daily + an Edge Function using the Storage API |
 | D15 | Partner notice | Banner "{name} ended your pair" on the next refresh. No push |
 | D16 | Offline notes cache | Out of scope, separate feature |
 | D17 | decisions.md Q8 | Updated to Sign in with Apple + invite link/QR/short code |

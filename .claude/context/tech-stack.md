@@ -77,7 +77,6 @@ What LiveKit gives you:
 - **Edge Functions** (TypeScript/Deno):
   - `start-call`: creates a room name, mints LiveKit tokens for both people, sends the VoIP push straight to APNs with the room and caller in the payload.
   - `end-call`: sends a cancel so the other phone stops ringing.
-  - Hobby lookups: proxy TMDB (TV shows) and IGDB (games, via a Twitch developer account) so their keys and secrets never ship in the app. See hobby-tracker-spec.md.
 - **Realtime:** a broadcast channel per call for ringing / declined / ended while both apps are open.
 
 **One catch:** free Supabase projects pause after about 7 days with little activity, with an email warning first ([Supabase docs](https://supabase.com/docs/guides/platform/free-project-pausing.md)). Calling each other most days keeps it awake. If it pauses, you resume it in the dashboard with data intact. A scheduled ping or the $25/month Pro plan removes the risk.
@@ -103,9 +102,9 @@ What LiveKit gives you:
 - Contact discovery, report/block, account deletion, App Review (see ios-limits.md §5 and §6).
 - Group calls: same LiveKit rooms with more people. Expect to move to self-hosted LiveKit or a paid plan.
 
-## 7. Extra features: daily photo widget and shared reading
+## 7. Extra feature: daily photo widget
 
-Added 2026-10-18 after Adam asked about a Locket-style photo widget and sharing reading progress from Apple Books or Goodreads.
+Added 2026-10-18 after Adam asked about a Locket-style photo widget.
 
 ### Daily photo widget: fully doable with the same stack
 
@@ -114,18 +113,6 @@ Added 2026-10-18 after Adam asked about a Locket-style photo widget and sharing 
 - **Making it update right away:** the `send-photo` Edge Function sends a **WidgetKit push** (`apns-push-type: widgets`, iOS 26+), which tells iOS to reload the widget. On iOS 18, a Notification Service Extension calls `WidgetCenter.shared.reloadAllTimelines()` when the normal notification arrives ([Apple docs](https://developer.apple.com/tutorials/data/documentation/widgetkit/updating-widgets-with-widgetkit-push-notifications.md)). iOS budgets these and delivers them "opportunistically", so a photo a day is fine but a burst of ten might lag. Also send a normal notification with the photo attached so it's never missed.
 - **Watch out:** widgets have a small memory limit, so always store and show the downscaled image, never the original *(inferred)*.
 
-### Reading progress: no API from Apple Books or Goodreads
-
-- **Goodreads:** closed its API to new developers in December 2020 and disabled existing keys ([Infodocket](https://www.infodocket.com/2020/12/13/report-goodreads-plans-to-retire-api-access-disables-existing-api-keys/)). Not an option.
-- **Apple Books on iPhone:** no public API for the current book, chapter, progress or reading goals. Its Shortcuts actions open books and turn pages but don't report progress ([Matthew Cassinelli's list](https://matthewcassinelli.com/apps/books/)). No other app on iPhone can read Books' data.
-- **Apple Books on Mac:** Books keeps its library and reading progress in local SQLite files, which tools like [apple-books-mcp](https://www.producthunt.com/products/apple-books-mcp) read directly. A small Mac helper (outside the App Store sandbox) could read the current book and percentage and post it to Supabase. It's undocumented, so a macOS update can break it, it only works if your phone's progress syncs to the Mac through iCloud, and it likely gives a percentage rather than a chapter name *(inferred)*.
-
-**Recommendation:** make logging a one-tap thing inside buttercup instead of scraping Books.
-- An **interactive widget** with "I read today" and a chapter +1 button, plus each other's current book and chapter.
-- **App Intents** so "Log progress" works from Siri, Shortcuts and the Action button.
-- **A Shortcuts automation** on each phone: "When Books is closed, run buttercup's Log progress". You finish reading, close Books, and buttercup asks "Read today? Which chapter?" with one tap to confirm. That's the closest thing to automatic iOS allows.
-- **Book details** (cover, title, chapter count) from a free book database such as Open Library, so you only search the book once.
-- The Mac Books helper can come later as a bonus if you read on a Mac.
 
 ## Sources
 - [LiveKit Cloud pricing](https://livekit.com/pricing.md)
@@ -133,6 +120,4 @@ Added 2026-10-18 after Adam asked about a Locket-style photo widget and sharing 
 - [LiveKit Swift SDK: custom capturer](https://mintlify.wiki/livekit/client-sdk-swift/api/capturers/custom-capturer)
 - [Supabase: free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing.md)
 - [Apple: WidgetKit push notifications](https://developer.apple.com/tutorials/data/documentation/widgetkit/updating-widgets-with-widgetkit-push-notifications.md)
-- [Infodocket: Goodreads retires its API](https://www.infodocket.com/2020/12/13/report-goodreads-plans-to-retire-api-access-disables-existing-api-keys/)
-- [Apple Books shortcuts](https://matthewcassinelli.com/apps/books/)
 - Earlier findings: [ios-limits.md](ios-limits.md)

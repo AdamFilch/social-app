@@ -24,24 +24,6 @@ insert into public.pairs (user_a, user_b, created_at) values
   ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', now() - interval '45 days'),
   ('55555555-5555-5555-5555-555555555555', '66666666-6666-6666-6666-666666666666', now() - interval '10 days');
 
-insert into public.catalog_entries (id, hobby, source, external_id, title, details) values
-  ('c0000000-0000-0000-0000-000000000001', 'reading', 'openlibrary', 'OL1W', 'Sample Book', '{"chapter_count": 12}'),
-  ('c0000000-0000-0000-0000-000000000002', 'tv', 'tmdb', '1001', 'Sample Show', '{"seasons": [{"season": 1, "episode_count": 3}, {"season": 2, "episode_count": 3}]}'),
-  ('c0000000-0000-0000-0000-000000000003', 'games', 'igdb', '2001', 'Sample Game', '{}');
-
-insert into public.items (id, user_id, catalog_entry_id, chapter, season, episode, percent, hours) values
-  ('a0000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'c0000000-0000-0000-0000-000000000001', 3, null, null, null, null),
-  ('a0000000-0000-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', 'c0000000-0000-0000-0000-000000000002', null, 1, 2, null, null),
-  ('a0000000-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', 'c0000000-0000-0000-0000-000000000003', null, null, null, 40, 10);
-
-insert into public.logs (id, user_id, item_id, chapter, season, episode) values
-  ('d0000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'a0000000-0000-0000-0000-000000000001', 3, null, null),
-  ('d0000000-0000-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', 'a0000000-0000-0000-0000-000000000002', null, 1, 2);
-
-insert into public.checkins (user_id, hobby, day) values
-  ('11111111-1111-1111-1111-111111111111', 'reading', current_date),
-  ('22222222-2222-2222-2222-222222222222', 'tv', current_date);
-
 insert into public.notes (id, sender_id, image_path, created_at) values
   ('b0000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111/b0000000-0000-0000-0000-000000000001.heic', date_trunc('day', now()) + (now() - date_trunc('day', now())) * 0.9),
   ('b0000000-0000-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222222/b0000000-0000-0000-0000-000000000002.heic', date_trunc('day', now()) + (now() - date_trunc('day', now())) * 0.6),

@@ -2,14 +2,13 @@ import ButtercupKit
 import SwiftUI
 
 enum AppTab: CaseIterable {
-    case calling, notes, sounds, hobbies
+    case calling, notes, sounds
 
     var title: String {
         switch self {
         case .calling: "Calling"
         case .notes: "Notes"
         case .sounds: "Sounds"
-        case .hobbies: "Hobbies"
         }
     }
 
@@ -18,7 +17,6 @@ enum AppTab: CaseIterable {
         case .calling: "phone"
         case .notes: "note.text"
         case .sounds: "speaker.wave.2"
-        case .hobbies: "star"
         }
     }
 }
@@ -28,7 +26,6 @@ struct ContentView: View {
     @Environment(CallStore.self) private var calls
     @Environment(NotesStore.self) private var notes
     @Environment(SoundsStore.self) private var sounds
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var notesChanged = 0
     @State private var soundsChanged = 0
     @State private var selection: AppTab = .calling
@@ -49,21 +46,6 @@ struct ContentView: View {
                             NotesTab(onSent: showToast, open: $openNotes, notesChanged: notesChanged)
                         case .sounds:
                             SoundsTab(soundsChanged: soundsChanged)
-                        case .hobbies:
-                            VStack {
-                                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())) {
-                                    Text(tab.title)
-                                        .font(.largeTitle.weight(.heavy))
-                                        .foregroundStyle(Color("TextPrimary"))
-                                        .accessibilityAddTraits(.isHeader)
-                                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                                    SettingsAvatarButton()
-                                }
-                                Spacer()
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.top, 4)
-                            .background(Color("Background"))
                         }
                     }
                     .toolbar(.hidden, for: .tabBar)
