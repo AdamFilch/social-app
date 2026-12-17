@@ -27,6 +27,7 @@ public final class CallStore: NSObject {
         (phase == .outgoing && call != nil) || [.connecting, .active, .reconnecting].contains(phase)
     }
 
+    public var onEvent: (@MainActor (Event) -> Void)?
     public var videoSource: ((BufferCapturer) -> Void)?
     public var videoStop: (() -> Void)?
 
@@ -82,12 +83,14 @@ public final class CallStore: NSObject {
         phase = .outgoing
         do {
             let response = try await invoke("start-call", ["kind": video ? "video" : "audio"])
-            guard phase == .outgoing, call == nil else { return }
+            guard phase == .outgoing, call == nil else { return await cancelStale(response.call) }
             call = response.call
             if response.incoming == true {
                 phase = .incoming
+                onEvent?(.incoming(response.call))
                 return
             }
+            onEvent?(.outgoing(response.call))
             timeout = Task {
                 try? await Task.sleep(for: .seconds(45))
                 guard !Task.isCancelled, phase == .outgoing else { return }
@@ -100,13 +103,13 @@ public final class CallStore: NSObject {
         }
     }
 
-    public func answer() async {
-        guard phase == .incoming, let call else { return }
+    public func answer(id: UUID) async {
+        guard phase == .incoming || phase == .idle else { return }
         phase = .connecting
         do {
-            let response = try await invoke("answer-call", ["call_id": call.id.uuidString])
-            self.call = response.call
-            try await join(response, camera: call.isVideo)
+            let response = try await invoke("answer-call", ["call_id": id.uuidString])
+            call = response.call
+            try await join(response, camera: response.call.isVideo)
         } catch where errorCode(error) == "call_not_ringing" {
             leave()
         } catch {
@@ -131,12 +134,19 @@ public final class CallStore: NSObject {
         await loadHistory()
     }
 
-    public func toggleMic() async {
+    public func end(callID: UUID) async {
+        guard phase == .idle else { return await end() }
+        _ = try? await invoke("end-call", ["call_id": callID.uuidString, "reason": "declined"])
+        await loadHistory()
+    }
+
+    public func abandonIncoming() { if phase == .incoming { leave() } }
+
+    public func setMic(_ enabled: Bool) async {
         guard let room else { return }
-        let on = !micOn
         do {
-            try await room.localParticipant.setMicrophone(enabled: on)
-            micOn = on
+            try await room.localParticipant.setMicrophone(enabled: enabled)
+            micOn = enabled
         } catch {
             micOn = false
         }
@@ -182,12 +192,13 @@ public final class CallStore: NSObject {
         {
             call = row
             phase = .incoming
+            onEvent?(.incoming(row))
             return
         }
         if row.id == call?.id {
             call = row
             if !row.isActive {
-                leave()
+                leave(missed: phase == .incoming && row.endedUnanswered)
             } else if row.status == "answered", phase == .outgoing {
                 phase = .connecting
                 sync()
@@ -222,6 +233,7 @@ public final class CallStore: NSObject {
             timeout?.cancel()
             phase = .active
             connectedAt = connectedAt ?? .now
+            onEvent?(.connected)
         } else if phase == .active {
             phase = .reconnecting
             timeout = Task {
@@ -233,11 +245,12 @@ public final class CallStore: NSObject {
         }
     }
 
-    private func leave() {
+    private func leave(missed: Bool = false) {
         timeout?.cancel()
         timeout = nil
         let room = room
         self.room = nil
+        let ended = call
         call = nil
         phase = .idle
         connectedAt = nil
@@ -249,11 +262,35 @@ public final class CallStore: NSObject {
         reconnecting = false
         videoStop?()
         if let room { Task { await room.disconnect() } }
+        onEvent?(.ended(ended, missed: missed))
     }
 
     private func fail(_ error: Error) async {
         failure = errorCode(error) == "busy" ? .busy : .unreachable
         await end()
+    }
+
+    private func invoke(_ name: String, _ body: [String: String]) async throws -> Response {
+        try await session.client.functions.invoke(name, options: .init(body: body), decoder: AnyJSON.decoder)
+    }
+
+    private func errorCode(_ error: Error) -> String? {
+        guard case let FunctionsError.httpError(_, data) = error else { return nil }
+        return try? JSONDecoder().decode(ErrorBody.self, from: data).error
+    }
+}
+
+extension CallStore {
+    private func cancelStale(_ call: Call) async {
+        guard phase == .idle else { return }
+        _ = try? await invoke("end-call", ["call_id": call.id.uuidString, "reason": "cancelled"])
+    }
+
+    public enum Event: Sendable {
+        case incoming(Call)
+        case outgoing(Call)
+        case connected
+        case ended(Call?, missed: Bool)
     }
 
     private struct Response: Decodable {
@@ -270,15 +307,6 @@ public final class CallStore: NSObject {
 
     private struct ErrorBody: Decodable {
         let error: String
-    }
-
-    private func invoke(_ name: String, _ body: [String: String]) async throws -> Response {
-        try await session.client.functions.invoke(name, options: .init(body: body), decoder: AnyJSON.decoder)
-    }
-
-    private func errorCode(_ error: Error) -> String? {
-        guard case let FunctionsError.httpError(_, data) = error else { return nil }
-        return try? JSONDecoder().decode(ErrorBody.self, from: data).error
     }
 }
 

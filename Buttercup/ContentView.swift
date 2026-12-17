@@ -118,10 +118,10 @@ struct ContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: calls.phase)
-        .sheet(isPresented: .constant(calls.phase == .incoming)) { IncomingSheet() }
         .alert(failureMessage, isPresented: Binding(get: { calls.failure != nil }, set: { if !$0 { calls.failure = nil } })) {}
         .sensoryFeedback(.success, trigger: calls.connectedAt) { _, new in new != nil }
         .sensoryFeedback(.error, trigger: calls.failure) { _, new in new != nil }
+        .onReceive(NotificationCenter.default.publisher(for: .openCalling)) { _ in selection = .calling }
         .task { await calls.listen() }
         .task { for await _ in notes.changes() { notesChanged += 1 } }
         .task { for await _ in sounds.changes() { soundsChanged += 1 } }
