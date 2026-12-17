@@ -4,6 +4,7 @@ import SwiftUI
 struct OutgoingView: View {
     @Environment(SessionStore.self) private var session
     @Environment(CallStore.self) private var calls
+    @Environment(CallKitController.self) private var callKit
     @State private var lastIsVideo = false
 
     var body: some View {
@@ -24,7 +25,7 @@ struct OutgoingView: View {
             Spacer()
             VStack(spacing: 8) {
                 CallControlButton(symbol: "phone.down.fill", label: "Cancel", style: .end, size: 72) {
-                    Task { await calls.end() }
+                    callKit.end()
                 }
                 Text("Cancel")
                     .font(.caption.bold())

@@ -142,7 +142,7 @@ No push arrives ─► A times out at 45 s ─► missed ─► B gets nothing u
 - [ ] AC8 (device): Mute from the CallKit UI and the in-app mute stay in sync.
 - [ ] AC9: Two simulators still ring each other (through CallKit, via Realtime) and pass [3] Frontend AC2–AC5.
 - [ ] AC10: `devices` has a row for each phone with `voip_token` and the right `apns_env`.
-- [ ] AC11: `xcodebuild` builds for the simulator and a generic iOS device.
+- [x] AC11: `xcodebuild` builds for the simulator and a generic iOS device.
 
 ## Required Changes
 - **CallKit / PushKit**: controllers per [Overview](#overview) and the [State Machine](#state-machine) table.
@@ -166,4 +166,26 @@ No push arrives ─► A times out at 45 s ─► missed ─► B gets nothing u
 | Tokens differ between Debug and TestFlight builds | Med | Pushes go to the wrong APNs host | `apns_env` from the build configuration; AC10 |
 
 ---
-*Status: READY — ticket [8] frontend*
+*Status: PARTIAL — PR #71*
+
+## Implementation Status
+| AC | Status | Evidence / notes |
+|---|---|---|
+| AC1 | ⚠️ unverified | Device only. Push handler, `reportNewIncomingCall` and the cancel path are built; no phone, Apple account or deployed backend |
+| AC2 | ⚠️ unverified | Device only. Audio via `setEngineAvailability(.none)` before reporting and `.default` in `didActivate`; the Keychain already uses `AfterFirstUnlock` |
+| AC3 | ⚠️ unverified | Device only (AirPods) |
+| AC4 | ⚠️ unverified | Device only. On the simulator an outgoing call cancelled early leaves the row `cancelled` (checked) |
+| AC5 | ⚠️ unverified | Device only. 60 s local ring limit and the missed notification are built |
+| AC6 | ⚠️ unverified | Device only. `IncomingSheet` is deleted; a Realtime ring on the simulator reported the call to CallKit and showed no sheet |
+| AC7 | ⚠️ unverified | Device only. `INStartCallIntent` handling built; the handle may come back different from the partner's user id |
+| AC8 | ⚠️ unverified | Device only. In-app Mute goes through `CXSetMutedCallAction` |
+| AC9 | ❌ not done | The simulator reports the call to CallKit, then callservicesd hangs it up ("there wont be a UI to host the call") and the row becomes `declined`; no one can answer. Outgoing calls are cancelled the same way |
+| AC10 | ⚠️ unverified | `DeviceRegistrar` upserts `voip_token`, `apns_token` and `apns_env`; PushKit gives no token on a simulator |
+| AC11 | ✅ done | `xcodebuild` Debug build succeeded for `iPhone 17` and `generic/platform=iOS` (with `SWIFT_TREAT_WARNINGS_AS_ERRORS=NO`, see Needs attention) |
+
+Open question (D45): `supabase-swift`'s default `KeychainLocalStorage` already sets `kSecAttrAccessibleAfterFirstUnlock`, so no custom `AuthLocalStorage` and no change to `Supabase.swift` was needed.
+
+### Needs attention
+- Decide how two-simulator testing works now that CallKit hangs up every simulator call (AC9, D44): for example a simulator-only in-app answer sheet, or testing ringing on devices only.
+- Run AC1-AC8 and AC10 on two iPhones after the Apple account, `Buttercup-Release.entitlements` merge and hosted deploy (open-items row 13). Debug entitlements have no `aps-environment` because a Personal Team can't sign it.
+- Local Xcode 27.2 promotes three existing warnings to errors under warnings-as-errors (`SettingsAvatarButton.swift` `@Entry`, two in `StickerCompositor.swift`); they are untouched by this PR and the build passed with the flag off.

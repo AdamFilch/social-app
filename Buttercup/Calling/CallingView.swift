@@ -4,6 +4,7 @@ import SwiftUI
 struct CallingView: View {
     @Environment(SessionStore.self) private var session
     @Environment(CallStore.self) private var calls
+    @Environment(CallKitController.self) private var callKit
     @Environment(NotesStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
     let onSent: (NoteSendResult) -> Void
@@ -80,12 +81,12 @@ struct CallingView: View {
             .accessibilityElement(children: .combine)
             pair {
                 Button {
-                    Task { await calls.startCall(video: false) }
+                    callKit.start(video: false)
                 } label: {
                     Label("Audio", systemImage: "phone.fill").frame(maxWidth: .infinity)
                 }
                 Button {
-                    Task { await calls.startCall(video: true) }
+                    callKit.start(video: true)
                 } label: {
                     Label("Video", systemImage: "video.fill").frame(maxWidth: .infinity)
                 }

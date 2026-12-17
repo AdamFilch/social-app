@@ -1,0 +1,239 @@
+import AVFAudio
+import ButtercupKit
+@preconcurrency import CallKit
+import Intents
+import Observation
+import UserNotifications
+
+@Observable @MainActor
+final class CallKitController: NSObject, CXProviderDelegate {
+    private let provider: CXProvider
+    private let controller = CXCallController()
+    private let calls: CallStore
+    private let session: SessionStore
+    private var current: UUID?
+    private var outgoing = false
+    private var ringTimeout: Task<Void, Never>?
+
+    init(calls: CallStore, session: SessionStore) {
+        let config = CXProviderConfiguration()
+        config.supportsVideo = true
+        config.supportedHandleTypes = [.generic]
+        config.maximumCallGroups = 1
+        config.maximumCallsPerCallGroup = 1
+        provider = CXProvider(configuration: config)
+        self.calls = calls
+        self.session = session
+        super.init()
+        provider.setDelegate(self, queue: .main)
+        AudioManager.shared.audioSession.isAutomaticConfigurationEnabled = false
+        calls.onEvent = { [weak self] in self?.handle($0) }
+    }
+
+    private var partnerName: String { session.partner?.displayName ?? "" }
+    private var partnerHandle: CXHandle {
+        CXHandle(type: .generic, value: session.partner?.id.uuidString ?? partnerName)
+    }
+
+    func start(video: Bool) {
+        guard current == nil, calls.phase == .idle else { return }
+        let id = UUID()
+        current = id
+        outgoing = true
+        prepareAudio()
+        let action = CXStartCallAction(call: id, handle: partnerHandle)
+        action.isVideo = video
+        action.contactIdentifier = partnerName
+        request(action)
+    }
+
+    func end() {
+        guard let current else { return }
+        request(CXEndCallAction(call: current))
+    }
+
+    func toggleMute() {
+        guard let current else { return }
+        request(CXSetMutedCallAction(call: current, muted: calls.micOn))
+    }
+
+    func reportPush(_ payload: VoipPayload, completion: @escaping @Sendable () -> Void) {
+        switch payload.kind {
+        case let .ring(name, video):
+            reportIncoming(id: payload.callID, name: name, video: video, completion: completion)
+        case .cancel:
+            if current == payload.callID {
+                finishUnanswered(payload.callID)
+                completion()
+            } else {
+                reportIncoming(id: payload.callID, name: partnerName, video: false) { [weak self] in
+                    Task { @MainActor in
+                        self?.finishUnanswered(payload.callID)
+                        completion()
+                    }
+                }
+            }
+        }
+    }
+
+    func startFromRecents(_ activity: NSUserActivity) {
+        guard let intent = activity.interaction?.intent as? INStartCallIntent,
+              let value = intent.contacts?.first?.personHandle?.value,
+              value == session.partner?.id.uuidString
+        else { return }
+        start(video: intent.callCapability == .videoCall)
+    }
+
+    func reportUnreadable(completion: @escaping @Sendable () -> Void) {
+        let id = UUID()
+        let update = CXCallUpdate()
+        update.remoteHandle = partnerHandle
+        provider.reportNewIncomingCall(with: id, update: update) { [provider] _ in
+            provider.reportCall(with: id, endedAt: nil, reason: .failed)
+            completion()
+        }
+    }
+
+    func requestNotifications() {
+        Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
+    }
+
+    private func request(_ action: CXAction) {
+        let isStart = action is CXStartCallAction
+        controller.request(CXTransaction(action: action)) { [weak self] error in
+            if error != nil, isStart { Task { @MainActor in self?.current = nil } }
+        }
+    }
+
+    private func prepareAudio() {
+        let audio = AVAudioSession.sharedInstance()
+        try? audio.setCategory(.playAndRecord, mode: .voiceChat, options: [])
+        try? AudioManager.shared.setEngineAvailability(.none)
+    }
+
+    private func reportIncoming(id: UUID, name: String, video: Bool, completion: @escaping @Sendable () -> Void) {
+        if let old = current, old != id {
+            provider.reportCall(with: old, endedAt: nil, reason: .remoteEnded)
+        }
+        let isNew = current != id
+        current = id
+        outgoing = false
+        prepareAudio()
+        let update = CXCallUpdate()
+        update.remoteHandle = partnerHandle
+        update.localizedCallerName = name.isEmpty ? partnerName : name
+        update.hasVideo = video
+        update.supportsHolding = false
+        update.supportsGrouping = false
+        update.supportsUngrouping = false
+        update.supportsDTMF = false
+        provider.reportNewIncomingCall(with: id, update: update) { [weak self] error in
+            Task { @MainActor in
+                if let self, error != nil, isNew, self.current == id {
+                    self.current = nil
+                    self.notifyMissed(id)
+                }
+                completion()
+            }
+        }
+        if isNew { startRingLimit(id) }
+    }
+
+    private func startRingLimit(_ id: UUID) {
+        ringTimeout?.cancel()
+        ringTimeout = Task {
+            try? await Task.sleep(for: .seconds(60))
+            guard !Task.isCancelled, current == id else { return }
+            finishUnanswered(id)
+            calls.abandonIncoming()
+        }
+    }
+
+    private func finishUnanswered(_ id: UUID) {
+        ringTimeout?.cancel()
+        if current == id {
+            current = nil
+            provider.reportCall(with: id, endedAt: nil, reason: .unanswered)
+        }
+        notifyMissed(id)
+        calls.abandonIncoming()
+    }
+
+    private func notifyMissed(_ id: UUID) {
+        let content = UNMutableNotificationContent()
+        content.title = "Missed call from \(partnerName)"
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: id.uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    private func handle(_ event: CallStore.Event) {
+        switch event {
+        case let .incoming(call):
+            guard current != call.id else { return }
+            reportIncoming(id: call.id, name: partnerName, video: call.isVideo) {}
+        case .outgoing:
+            if let current { provider.reportOutgoingCall(with: current, startedConnectingAt: nil) }
+        case .connected:
+            if outgoing, let current { provider.reportOutgoingCall(with: current, connectedAt: nil) }
+        case let .ended(call, missed):
+            if missed, let id = call?.id { notifyMissed(id) }
+            guard let id = current else { return }
+            ringTimeout?.cancel()
+            current = nil
+            provider.reportCall(with: id, endedAt: nil, reason: missed ? .unanswered : .remoteEnded)
+        }
+    }
+
+    nonisolated func providerDidReset(_: CXProvider) {
+        MainActor.assumeIsolated {
+            current = nil
+            ringTimeout?.cancel()
+            Task { await calls.end() }
+        }
+    }
+
+    nonisolated func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
+        MainActor.assumeIsolated {
+            guard calls.phase == .idle else { return action.fail() }
+            action.fulfill()
+            let update = CXCallUpdate()
+            update.localizedCallerName = partnerName
+            update.hasVideo = action.isVideo
+            provider.reportCall(with: action.callUUID, updated: update)
+            Task { await calls.startCall(video: action.isVideo) }
+        }
+    }
+
+    nonisolated func provider(_: CXProvider, perform action: CXAnswerCallAction) {
+        MainActor.assumeIsolated {
+            ringTimeout?.cancel()
+            action.fulfill()
+            Task { await calls.answer(id: action.callUUID) }
+        }
+    }
+
+    nonisolated func provider(_: CXProvider, perform action: CXEndCallAction) {
+        MainActor.assumeIsolated {
+            ringTimeout?.cancel()
+            if current == action.callUUID { current = nil }
+            action.fulfill()
+            Task { await calls.end(callID: action.callUUID) }
+        }
+    }
+
+    nonisolated func provider(_: CXProvider, perform action: CXSetMutedCallAction) {
+        MainActor.assumeIsolated {
+            action.fulfill()
+            Task { await calls.setMic(!action.isMuted) }
+        }
+    }
+
+    nonisolated func provider(_: CXProvider, didActivate _: AVAudioSession) {
+        try? AudioManager.shared.setEngineAvailability(.default)
+    }
+
+    nonisolated func provider(_: CXProvider, didDeactivate _: AVAudioSession) {
+        try? AudioManager.shared.setEngineAvailability(.none)
+    }
+}
