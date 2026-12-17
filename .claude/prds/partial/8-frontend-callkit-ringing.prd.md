@@ -166,7 +166,7 @@ No push arrives ─► A times out at 45 s ─► missed ─► B gets nothing u
 | Tokens differ between Debug and TestFlight builds | Med | Pushes go to the wrong APNs host | `apns_env` from the build configuration; AC10 |
 
 ---
-*Status: PARTIAL — PR #PRNUM*
+*Status: PARTIAL — PR #71*
 
 ## Implementation Status
 | AC | Status | Evidence / notes |
