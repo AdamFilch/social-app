@@ -30,12 +30,22 @@ final class CallKitController: NSObject, CXProviderDelegate {
         calls.onEvent = { [weak self] in self?.handle($0) }
     }
 
+    #if targetEnvironment(simulator)
+        private let usesCallKit = false
+    #else
+        private let usesCallKit = true
+    #endif
+
     private var partnerName: String { session.partner?.displayName ?? "" }
     private var partnerHandle: CXHandle {
         CXHandle(type: .generic, value: session.partner?.id.uuidString ?? partnerName)
     }
 
     func start(video: Bool) {
+        guard usesCallKit else {
+            Task { await calls.startCall(video: video) }
+            return
+        }
         guard current == nil, calls.phase == .idle else { return }
         let id = UUID()
         current = id
@@ -48,11 +58,19 @@ final class CallKitController: NSObject, CXProviderDelegate {
     }
 
     func end() {
+        guard usesCallKit else {
+            Task { await calls.end() }
+            return
+        }
         guard let current else { return }
         request(CXEndCallAction(call: current))
     }
 
     func toggleMute() {
+        guard usesCallKit else {
+            Task { await calls.setMic(!calls.micOn) }
+            return
+        }
         guard let current else { return }
         request(CXSetMutedCallAction(call: current, muted: calls.micOn))
     }
@@ -168,6 +186,7 @@ final class CallKitController: NSObject, CXProviderDelegate {
     }
 
     private func handle(_ event: CallStore.Event) {
+        guard usesCallKit else { return }
         switch event {
         case let .incoming(call):
             guard current != call.id else { return }

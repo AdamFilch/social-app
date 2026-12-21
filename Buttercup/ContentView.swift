@@ -118,6 +118,7 @@ struct ContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: calls.phase)
+        .simulatorIncomingSheet(calls)
         .alert(failureMessage, isPresented: Binding(get: { calls.failure != nil }, set: { if !$0 { calls.failure = nil } })) {}
         .sensoryFeedback(.success, trigger: calls.connectedAt) { _, new in new != nil }
         .sensoryFeedback(.error, trigger: calls.failure) { _, new in new != nil }
