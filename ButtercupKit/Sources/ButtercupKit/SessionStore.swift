@@ -81,12 +81,16 @@ public final class SessionStore {
         }
     }
 
-    public init() {
+    public convenience init() {
         let info = Bundle.main.infoDictionary ?? [:]
-        client = SupabaseClient(
+        self.init(client: SupabaseClient(
             supabaseURL: URL(string: info["SUPABASE_URL"] as? String ?? "")!,
             supabaseKey: info["SUPABASE_ANON_KEY"] as? String ?? ""
-        )
+        ))
+    }
+
+    public init(client: SupabaseClient) {
+        self.client = client
         if client.auth.currentSession != nil { loadCache() }
     }
 

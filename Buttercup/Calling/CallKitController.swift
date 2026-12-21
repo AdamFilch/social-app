@@ -26,7 +26,7 @@ final class CallKitController: NSObject, CXProviderDelegate {
         self.session = session
         super.init()
         provider.setDelegate(self, queue: .main)
-        AudioManager.shared.audioSession.isAutomaticConfigurationEnabled = false
+        if usesCallKit { AudioManager.shared.audioSession.isAutomaticConfigurationEnabled = false }
         calls.onEvent = { [weak self] in self?.handle($0) }
     }
 
@@ -50,7 +50,7 @@ final class CallKitController: NSObject, CXProviderDelegate {
         let id = UUID()
         current = id
         outgoing = true
-        prepareAudio()
+        prepareAudio(video: video)
         let action = CXStartCallAction(call: id, handle: partnerHandle)
         action.isVideo = video
         action.contactIdentifier = partnerName
@@ -58,11 +58,10 @@ final class CallKitController: NSObject, CXProviderDelegate {
     }
 
     func end() {
-        guard usesCallKit else {
+        guard usesCallKit, let current else {
             Task { await calls.end() }
             return
         }
-        guard let current else { return }
         request(CXEndCallAction(call: current))
     }
 
@@ -84,12 +83,7 @@ final class CallKitController: NSObject, CXProviderDelegate {
                 finishUnanswered(payload.callID)
                 completion()
             } else {
-                reportIncoming(id: payload.callID, name: partnerName, video: false) { [weak self] in
-                    Task { @MainActor in
-                        self?.finishUnanswered(payload.callID)
-                        completion()
-                    }
-                }
+                reportAndEnd(payload.callID, reason: .unanswered, missed: true, completion: completion)
             }
         }
     }
@@ -103,12 +97,24 @@ final class CallKitController: NSObject, CXProviderDelegate {
     }
 
     func reportUnreadable(completion: @escaping @Sendable () -> Void) {
-        let id = UUID()
+        reportAndEnd(UUID(), reason: .failed, missed: false, completion: completion)
+    }
+
+    private func reportAndEnd(
+        _ id: UUID,
+        reason: CXCallEndedReason,
+        missed: Bool,
+        completion: @escaping @Sendable () -> Void
+    ) {
         let update = CXCallUpdate()
         update.remoteHandle = partnerHandle
-        provider.reportNewIncomingCall(with: id, update: update) { [provider] _ in
-            provider.reportCall(with: id, endedAt: nil, reason: .failed)
-            completion()
+        update.localizedCallerName = partnerName
+        provider.reportNewIncomingCall(with: id, update: update) { [weak self] _ in
+            Task { @MainActor in
+                self?.provider.reportCall(with: id, endedAt: nil, reason: reason)
+                if missed { self?.notifyMissed(id) }
+                completion()
+            }
         }
     }
 
@@ -123,20 +129,22 @@ final class CallKitController: NSObject, CXProviderDelegate {
         }
     }
 
-    private func prepareAudio() {
+    private func prepareAudio(video: Bool) {
         let audio = AVAudioSession.sharedInstance()
-        try? audio.setCategory(.playAndRecord, mode: .voiceChat, options: [])
+        var options: AVAudioSession.CategoryOptions = [.allowBluetoothHFP, .allowBluetoothA2DP, .allowAirPlay]
+        if video { options.insert(.defaultToSpeaker) }
+        try? audio.setCategory(.playAndRecord, mode: video ? .videoChat : .voiceChat, options: options)
         try? AudioManager.shared.setEngineAvailability(.none)
     }
 
     private func reportIncoming(id: UUID, name: String, video: Bool, completion: @escaping @Sendable () -> Void) {
-        if let old = current, old != id {
-            provider.reportCall(with: old, endedAt: nil, reason: .remoteEnded)
-        }
         let isNew = current != id
-        current = id
-        outgoing = false
-        prepareAudio()
+        if isNew {
+            if let old = current { provider.reportCall(with: old, endedAt: nil, reason: .remoteEnded) }
+            current = id
+            outgoing = false
+            prepareAudio(video: video)
+        }
         let update = CXCallUpdate()
         update.remoteHandle = partnerHandle
         update.localizedCallerName = name.isEmpty ? partnerName : name
@@ -150,6 +158,7 @@ final class CallKitController: NSObject, CXProviderDelegate {
                 if let self, error != nil, isNew, self.current == id {
                     self.current = nil
                     self.notifyMissed(id)
+                    self.calls.abandonIncoming()
                 }
                 completion()
             }

@@ -83,7 +83,7 @@ public final class CallStore: NSObject {
         phase = .outgoing
         do {
             let response = try await invoke("start-call", ["kind": video ? "video" : "audio"])
-            guard phase == .outgoing, call == nil else { return await cancelStale(response.call) }
+            guard phase == .outgoing, call == nil else { return await endStale(response.call, reason: "cancelled") }
             call = response.call
             if response.incoming == true {
                 phase = .incoming
@@ -108,6 +108,7 @@ public final class CallStore: NSObject {
         phase = .connecting
         do {
             let response = try await invoke("answer-call", ["call_id": id.uuidString])
+            guard phase == .connecting else { return await endStale(response.call, reason: "ended") }
             call = response.call
             try await join(response, camera: response.call.isVideo)
         } catch where errorCode(error) == "call_not_ringing" {
@@ -281,9 +282,9 @@ public final class CallStore: NSObject {
 }
 
 extension CallStore {
-    private func cancelStale(_ call: Call) async {
+    private func endStale(_ call: Call, reason: String) async {
         guard phase == .idle else { return }
-        _ = try? await invoke("end-call", ["call_id": call.id.uuidString, "reason": "cancelled"])
+        _ = try? await invoke("end-call", ["call_id": call.id.uuidString, "reason": reason])
     }
 
     public enum Event: Sendable {
