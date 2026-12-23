@@ -14,7 +14,31 @@ public struct SoundRecord: Codable, Sendable, Identifiable, Equatable {
     public let trimEndMs: Int
     public let position: Int
 
-    public init(id: UUID, senderId: UUID, title: String, emoji: String? = nil, audioPath: String, durationMs: Int, trimStartMs: Int = 0, trimEndMs: Int? = nil, position: Int = 0) {
+    public static let titleLimit = 30
+
+    public static func titleLength(_ title: String) -> Int {
+        title.unicodeScalars.count
+    }
+
+    public static func limitedTitle(_ title: String) -> String {
+        var title = title
+        while titleLength(title) > titleLimit {
+            title.removeLast()
+        }
+        return title
+    }
+
+    public init(
+        id: UUID,
+        senderId: UUID,
+        title: String,
+        emoji: String? = nil,
+        audioPath: String,
+        durationMs: Int,
+        trimStartMs: Int = 0,
+        trimEndMs: Int? = nil,
+        position: Int = 0
+    ) {
         self.id = id
         self.senderId = senderId
         self.title = title
@@ -49,19 +73,26 @@ public final class SoundsStore {
     private let outbox: Outbox
 
     public var all: [SoundRecord]? {
-        guard cached != nil || !pending.isEmpty else { return nil }
+        let mine = Self.sent(pending, by: client.auth.currentUser?.id)
+        guard cached != nil || !mine.isEmpty else { return nil }
         let known = Set((cached ?? []).map(\.id))
-        return pending.filter { !known.contains($0.id) } + (cached ?? [])
+        return mine.filter { !known.contains($0.id) } + (cached ?? [])
+    }
+
+    static func sent(_ sounds: [SoundRecord], by sender: UUID?) -> [SoundRecord] {
+        sounds.filter { $0.senderId == sender }
     }
 
     public init(client: SupabaseClient, outbox: Outbox) {
         self.client = client
         self.outbox = outbox
-        pending = ((try? outbox.context.fetch(FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? [])
+        let newestFirst = FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        pending = ((try? outbox.context.fetch(newestFirst)) ?? [])
             .filter { $0.kind == .uploadSound }
             .compactMap { try? JSONDecoder().decode(OutboxAction.UploadSound.self, from: $0.payload) }
             .map(Self.record)
         cached = (try? Data(contentsOf: Self.listURL)).flatMap { try? JSONDecoder().decode([SoundRecord].self, from: $0) }
+        outbox.onDropped = { [weak self] id in self?.pending.removeAll { $0.id == id } }
     }
 
     private static func record(_ sound: OutboxAction.UploadSound) -> SoundRecord {
@@ -81,7 +112,7 @@ public final class SoundsStore {
             soundId: id,
             senderId: sender,
             filePath: "Sounds/\(id.uuidString.lowercased()).m4a",
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+            title: SoundRecord.limitedTitle(title.trimmingCharacters(in: .whitespacesAndNewlines)),
             durationMs: min(max(durationMs, 1), 10000)
         )
         let record = Self.record(upload)
@@ -103,7 +134,9 @@ public final class SoundsStore {
         let arrived = Set(rows.map(\.id))
         pending.removeAll { arrived.contains($0.id) }
         let keep = Set((rows + pending).map { localURL(for: $0).lastPathComponent } + [Self.listURL.lastPathComponent])
-        for url in (try? FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)) ?? [] where !keep.contains(url.lastPathComponent) {
+        let manager = FileManager.default
+        let files = (try? manager.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)) ?? []
+        for url in files where !keep.contains(url.lastPathComponent) {
             try? FileManager.default.removeItem(at: url)
         }
         Task {

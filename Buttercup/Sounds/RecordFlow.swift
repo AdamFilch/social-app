@@ -7,6 +7,7 @@ struct RecordFlow: View {
     @Environment(SessionStore.self) private var session
     @Environment(CallStore.self) private var calls
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var recorder = SoundRecorder()
     @State private var player = SoundPlayer()
     @State private var phase: Phase?
@@ -30,7 +31,7 @@ struct RecordFlow: View {
                 onEscape: escape,
                 alignment: phase == .naming ? .bottom : .center
             ) {
-                card
+                card.modifier(ScrollsWhenTall())
             }
             .accessibilityHidden(confirming)
             if confirming { confirmCard }
@@ -39,7 +40,7 @@ struct RecordFlow: View {
         .animation(.easeOut(duration: 0.15), value: confirming)
         .sensoryFeedback(.error, trigger: errors)
         .onChange(of: open) { _, isOpen in
-            if isOpen && phase == nil { Task { await begin() } }
+            if isOpen, phase == nil { Task { await begin() } }
         }
         .onChange(of: recorder.isRecording) { _, recording in
             guard !recording, phase == .recording, !confirming else { return }
@@ -53,11 +54,17 @@ struct RecordFlow: View {
             if new != .idle, phase == .recording || phase == .naming { close() }
         }
         .onChange(of: title) { _, new in
-            if new.count > 30 { title = String(new.prefix(30)) }
+            if SoundRecord.titleLength(new) > SoundRecord.titleLimit { title = SoundRecord.limitedTitle(new) }
         }
     }
 
-    @ViewBuilder private var card: some View {
+    private var buttonLayout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+    }
+}
+
+private extension RecordFlow {
+    @ViewBuilder var card: some View {
         switch phase {
         case .recording: recordingContent.transition(.opacity)
         case .naming: namingContent.transition(.opacity)
@@ -66,12 +73,16 @@ struct RecordFlow: View {
         }
     }
 
-    private var recordingContent: some View {
+    var recordingContent: some View {
         let seconds = Int(recorder.elapsed)
         return VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Circle().fill(Color("Danger")).frame(width: 12, height: 12).accessibilityHidden(true)
-                Text("Recording").font(.title3.weight(.heavy)).foregroundStyle(Color("TextPrimary"))
+                Text("Recording")
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(Color("TextPrimary"))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                 Spacer()
                 IconCircleButton(symbol: "xmark", label: "Discard recording") {
                     confirming = true
@@ -80,7 +91,11 @@ struct RecordFlow: View {
             }
             .frame(minHeight: 44)
             VStack(spacing: 8) {
-                WaveformTrack(levels: recorder.levels, mode: .recording(elapsed: recorder.elapsed, limit: SoundRecorder.limit), height: 72)
+                WaveformTrack(
+                    levels: recorder.levels,
+                    mode: .recording(elapsed: recorder.elapsed, limit: SoundRecorder.limit),
+                    height: 72
+                )
                 HStack {
                     Text(String(format: "0:%02d", seconds))
                         .font(.title2.weight(.heavy).monospacedDigit())
@@ -109,7 +124,7 @@ struct RecordFlow: View {
         }
     }
 
-    private var namingContent: some View {
+    var namingContent: some View {
         let playing = player.playingID != nil
         return VStack(spacing: 14) {
             Text("Name this sound")
@@ -117,11 +132,20 @@ struct RecordFlow: View {
                 .foregroundStyle(Color("TextPrimary"))
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10) {
-                IconCircleButton(symbol: playing ? "stop.fill" : "play.fill", label: playing ? "Stop" : "Play sound", style: .accent) {
-                    if playing { player.stop() } else { player.preview(recorder.fileURL, durationMs: recorder.durationMs) }
+                IconCircleButton(
+                    symbol: playing ? "stop.fill" : "play.fill",
+                    label: playing ? "Stop" : "Play sound",
+                    style: .accent
+                ) {
+                    if playing {
+                        player.stop()
+                    } else {
+                        player.preview(recorder.fileURL, durationMs: recorder.durationMs)
+                    }
                 }
                 TimelineView(.animation(paused: !playing)) { context in
-                    WaveformTrack(levels: recorder.levels, mode: .playback(progress: playing ? player.progress(at: context.date) : nil), height: 52)
+                    let progress = playing ? player.progress(at: context.date) : nil
+                    WaveformTrack(levels: recorder.levels, mode: .playback(progress: progress), height: 52)
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -130,7 +154,7 @@ struct RecordFlow: View {
                     .foregroundStyle(Color("TextSecondary"))
                     .accessibilityHidden(true)
                 HStack(spacing: 8) {
-                    TextField("Name", text: $title, prompt: Text("Like Miso's meow").foregroundStyle(Color("TextSecondary")))
+                    TextField("Name", text: $title, prompt: prompt)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(Color("TextPrimary"))
                         .submitLabel(.done)
@@ -138,13 +162,13 @@ struct RecordFlow: View {
                         .onSubmit { if canSave { save() } }
                         .accessibilityLabel("Name")
                         .accessibilityHint("Required")
-                    Text("\(title.count)/30")
+                    Text("\(SoundRecord.titleLength(title))/\(SoundRecord.titleLimit)")
                         .font(.footnote.weight(.bold).monospacedDigit())
                         .foregroundStyle(Color("TextSecondary"))
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 18)
-                .frame(height: 48)
+                .frame(minHeight: 48)
                 .background(Color("Background"), in: Capsule())
                 .overlay(Capsule().strokeBorder(Color("Outline"), lineWidth: 2))
                 if saveFailed {
@@ -153,7 +177,7 @@ struct RecordFlow: View {
                         .foregroundStyle(Color("Danger"))
                 }
             }
-            HStack {
+            buttonLayout {
                 Button("Discard") {
                     fieldFocused = false
                     player.stop()
@@ -163,7 +187,7 @@ struct RecordFlow: View {
                 .foregroundStyle(Color("TextPrimary"))
                 .buttonStyle(.plain)
                 .frame(minHeight: 44)
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 Button("Save", action: save)
                     .buttonStyle(PillButtonStyle(sticker: true))
                     .disabled(!canSave)
@@ -172,10 +196,17 @@ struct RecordFlow: View {
         }
     }
 
-    private var deniedContent: some View {
+    var prompt: Text {
+        Text("Like Miso's meow").foregroundStyle(Color("TextSecondary"))
+    }
+
+    var deniedContent: some View {
         VStack(spacing: 14) {
             HStack {
-                Text("Microphone is off").font(.title3.weight(.heavy)).foregroundStyle(Color("TextPrimary"))
+                Text("Microphone is off")
+                    .font(.title3.weight(.heavy))
+                    .foregroundStyle(Color("TextPrimary"))
+                    .minimumScaleFactor(0.5)
                 Spacer()
                 IconCircleButton(symbol: "xmark", label: "Close", action: close)
             }
@@ -185,13 +216,14 @@ struct RecordFlow: View {
                 .foregroundStyle(Color("TextPrimary"))
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                UIApplication.shared.open(url)
             }
             .buttonStyle(PillButtonStyle(kind: .secondary))
         }
     }
 
-    private var confirmCard: some View {
+    var confirmCard: some View {
         ZStack {
             Color.black.opacity(0.3)
                 .ignoresSafeArea()
@@ -206,7 +238,7 @@ struct RecordFlow: View {
                 Text("You'll lose this recording. \(session.partner?.displayName ?? "Your partner") never hears it.")
                     .font(.body)
                     .foregroundStyle(Color("TextPrimary"))
-                HStack(spacing: 12) {
+                buttonLayout {
                     Button(action: keep) { Text("Keep").frame(maxWidth: .infinity) }
                     Button(action: close) {
                         Label("Discard", systemImage: "trash")
@@ -216,6 +248,7 @@ struct RecordFlow: View {
                 }
                 .buttonStyle(PillButtonStyle(kind: .secondary))
             }
+            .modifier(ScrollsWhenTall())
             .padding(16)
             .background(Color("Surface"), in: .rect(cornerRadius: 28))
             .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Color("Outline"), lineWidth: 2.5))
@@ -228,7 +261,7 @@ struct RecordFlow: View {
         .task { confirmFocused = true }
     }
 
-    private func begin() async {
+    func begin() async {
         title = ""
         saveFailed = false
         phase = .preparing
@@ -247,7 +280,7 @@ struct RecordFlow: View {
         stopFocused = true
     }
 
-    private func toNaming() {
+    func toNaming() {
         phase = .naming
         Task {
             try? await Task.sleep(for: .milliseconds(150))
@@ -255,12 +288,12 @@ struct RecordFlow: View {
         }
     }
 
-    private func keep() {
+    func keep() {
         confirming = false
         if phase == .recording { toNaming() } else { fieldFocused = true }
     }
 
-    private func escape() {
+    func escape() {
         switch phase {
         case .recording:
             confirming = true
@@ -274,7 +307,7 @@ struct RecordFlow: View {
         }
     }
 
-    private func save() {
+    func save() {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             try store.save(fileURL: recorder.fileURL, title: name, durationMs: recorder.durationMs)
@@ -287,12 +320,27 @@ struct RecordFlow: View {
         close()
     }
 
-    private func close() {
+    func close() {
         player.stop()
         recorder.discard()
         fieldFocused = false
         confirming = false
         phase = nil
         open = false
+    }
+}
+
+private struct ScrollsWhenTall: ViewModifier {
+    @State private var height: CGFloat?
+
+    func body(content: Content) -> some View {
+        ScrollView {
+            content
+                .padding(3)
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: height)
+        .padding(-3)
     }
 }

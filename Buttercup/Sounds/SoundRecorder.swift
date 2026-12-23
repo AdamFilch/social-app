@@ -23,9 +23,9 @@ final class SoundRecorder {
 
     func permission() async -> Permission {
         switch AVAudioApplication.shared.recordPermission {
-        case .granted: return .granted
-        case .denied: return .denied
-        default: return await AVAudioApplication.requestRecordPermission() ? .granted : .denied
+        case .granted: .granted
+        case .denied: .denied
+        default: await AVAudioApplication.requestRecordPermission() ? .granted : .denied
         }
     }
 
@@ -35,7 +35,8 @@ final class SoundRecorder {
         levels = []
         elapsed = 0
         do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let folder = fileURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? FileManager.default.removeItem(at: fileURL)
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
@@ -61,11 +62,10 @@ final class SoundRecorder {
                 recorder.updateMeters()
                 let power = max(recorder.averagePower(forChannel: 0), -50)
                 levels.append((power + 50) / 50)
-                elapsed = recorder.isRecording ? min(recorder.currentTime, Self.limit) : Self.limit
+                if recorder.isRecording { elapsed = min(recorder.currentTime, Self.limit) }
                 if !recorder.isRecording || recorder.currentTime >= Self.limit - 0.05 {
-                    elapsed = Self.limit
-                    autoStopped = true
                     stop()
+                    autoStopped = elapsed >= Self.limit - 0.25
                     return
                 }
             }
@@ -80,6 +80,7 @@ final class SoundRecorder {
         recorder.stop()
         self.recorder = nil
         isRecording = false
+        if let length = try? AVAudioPlayer(contentsOf: fileURL).duration { elapsed = min(length, Self.limit) }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

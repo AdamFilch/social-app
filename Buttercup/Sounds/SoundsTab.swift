@@ -56,6 +56,7 @@ struct SoundsTab: View {
         .task(id: refresh) { await load() }
         .onChange(of: store.pending) { withAnimation(.easeOut(duration: 0.2)) { sounds = store.all } }
         .onChange(of: soundsChanged) { refresh += 1 }
+        .onChange(of: recordOpen) { _, open in if open { player.stop() } }
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh += 1 } }
     }
 

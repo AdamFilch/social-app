@@ -53,14 +53,12 @@ public final class OutboxAction {
     }
 }
 
-private struct SoundRow: Encodable {
-    let id: String
-    let sender_id: String
-    let title: String
-    let audio_path: String
-    let duration_ms: Int
-    let trim_start_ms = 0
-    let trim_end_ms: Int
+private struct OtherSender: Error {}
+
+private extension StorageError {
+    var isDuplicate: Bool {
+        statusCode == "409" || error == "Duplicate" || message.localizedCaseInsensitiveContains("already exists")
+    }
 }
 
 @MainActor
@@ -70,6 +68,7 @@ public final class Outbox {
 
     public var isOnline: Bool { monitor.currentPath.status == .satisfied }
     public var onOnline: (() -> Void)?
+    var onDropped: ((UUID) -> Void)?
 
     let container: ModelContainer
     var context: ModelContext { container.mainContext }
@@ -111,11 +110,28 @@ public final class Outbox {
                 do {
                     try await perform(action)
                     context.delete(action)
-                } catch {}
+                } catch {
+                    if action.kind == .uploadSound, Self.isPermanent(error) { drop(action) }
+                }
                 try? context.save()
             }
         } while again
         flushing = false
+    }
+
+    static func isPermanent(_ error: Error) -> Bool {
+        switch error {
+        case let error as PostgrestError: ["23502", "23503", "23514", "42501"].contains(error.code)
+        case let error as StorageError: error.message.localizedCaseInsensitiveContains("row-level security")
+        case let error as CocoaError: error.code == .fileReadNoSuchFile
+        default: false
+        }
+    }
+
+    private func drop(_ action: OutboxAction) {
+        let sound = try? JSONDecoder().decode(OutboxAction.UploadSound.self, from: action.payload)
+        context.delete(action)
+        if let sound { onDropped?(sound.soundId) }
     }
 
     private func perform(_ action: OutboxAction) async throws {
@@ -127,20 +143,30 @@ public final class Outbox {
             let data = try Data(contentsOf: Self.directory.appending(path: note.imagePath))
             do {
                 try await client.storage.from("notes").upload(path, data: data, options: FileOptions(contentType: "image/heic", upsert: false))
-            } catch let error as StorageError where error.statusCode == "409" || error.error == "Duplicate" || error.message.localizedCaseInsensitiveContains("already exists") {}
+            } catch let error as StorageError where error.isDuplicate {}
             do {
                 try await client.from("notes").insert(["id": note.noteId.uuidString, "sender_id": sender.uuidString, "image_path": path]).execute()
             } catch let error as PostgrestError where error.code == "23505" {}
         case .uploadSound:
             let sound = try JSONDecoder().decode(OutboxAction.UploadSound.self, from: action.payload)
+            guard try await client.auth.session.user.id == sound.senderId else { throw OtherSender() }
             let id = sound.soundId.uuidString.lowercased()
             let path = "\(sound.senderId.uuidString.lowercased())/\(id).m4a"
             let data = try Data(contentsOf: Self.directory.appending(path: sound.filePath))
             do {
-                try await client.storage.from("sounds").upload(path, data: data, options: FileOptions(contentType: "audio/mp4", upsert: false))
-            } catch let error as StorageError where error.statusCode == "409" || error.error == "Duplicate" || error.message.localizedCaseInsensitiveContains("already exists") {}
+                let options = FileOptions(contentType: "audio/mp4", upsert: false)
+                try await client.storage.from("sounds").upload(path, data: data, options: options)
+            } catch let error as StorageError where error.isDuplicate {}
+            let row: [String: AnyJSON] = [
+                "id": .string(id),
+                "sender_id": .string(sound.senderId.uuidString.lowercased()),
+                "title": .string(sound.title),
+                "audio_path": .string(path),
+                "duration_ms": .integer(sound.durationMs),
+                "trim_end_ms": .integer(sound.durationMs),
+            ]
             do {
-                try await client.from("sounds").insert(SoundRow(id: id, sender_id: sound.senderId.uuidString.lowercased(), title: sound.title, audio_path: path, duration_ms: sound.durationMs, trim_end_ms: sound.durationMs)).execute()
+                try await client.from("sounds").insert(row).execute()
             } catch let error as PostgrestError where error.code == "23505" {}
         }
     }
