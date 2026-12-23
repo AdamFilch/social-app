@@ -168,6 +168,8 @@ The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow
 5. No changed file, renamed-from paths included, matches a glob in `.github/high-risk-paths.txt` (`*` crosses folders).
 6. The branch isn't behind `main`.
 
+A PR whose changed files, renamed-from paths included, are all under `.claude/` or the top-level `assets/` doesn't need the agents: a missing status passes condition 3 and condition 4 is skipped. A `failure` or `pending` status still blocks it, and so do the high-risk paths (`.claude/hooks/`, `.claude/settings.json`). Such a PR merges as soon as `gate` is green, so open it as a draft or label it `hold` if someone should read it first.
+
 Otherwise it writes `not merging #N: <reason>` to the run summary and exits 0. Statuses are tied to the SHA, so any new push, "Update branch" included, needs fresh verifier and code-review runs. A PR whose ⚠️ rows Adam approved in `verifier-signoff` still has them in its comment, so it waits for a hand merge. Label a PR `hold` to keep it open. Branch protection still requires only `gate`, so Adam can always merge by hand. Dry-run the decision with `DRY_RUN=1 .github/automerge.sh <pr>`.
 
 `.github/workflows/pr-labels.yml` keeps two labels in sync:
