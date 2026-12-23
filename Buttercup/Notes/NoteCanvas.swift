@@ -58,7 +58,7 @@ struct NoteCanvas: View {
                     .transition(.opacity)
                 }
                 .accessibilitySortPriority(1)
-                if let preview, case .text(let text, let font, let colour) = preview.kind {
+                if let preview, case let .text(text, font, colour) = preview.kind {
                     TextSticker(text: text, font: font, colour: colour, size: side * NoteItem.textSize)
                         .position(x: preview.center.x * side, y: preview.center.y * side)
                         .allowsHitTesting(false)

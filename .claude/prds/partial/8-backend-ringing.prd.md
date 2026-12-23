@@ -21,7 +21,7 @@ Adds an APNs helper to the Edge Functions (`_shared/apns.ts`: ES256 JWT from the
 - `supabase functions deploy start-call answer-call end-call` + `supabase secrets set` (D37)
 
 **Out of scope**
-- Alert pushes (`push-partner`, notes, hobbies) — later tickets
+- Alert pushes (`push-partner`, notes) — later tickets
 - Missed-call alert push — local instead (D43)
 
 ## Manual setup (Adam, before the developer starts)
@@ -124,13 +124,13 @@ A end-call cancelled ─► cancel push ─► B ends CallKit call ─► local 
 ---
 
 ## Acceptance Criteria
-- [ ] AC1: Deno: `start-call` creating a new call sends exactly one ring push per callee device with a `voip_token`, to `api.sandbox.push.apple.com` for `sandbox` rows and `api.push.apple.com` for `production`, with the headers in Overview §2 (stubbed `fetch`).
-- [ ] AC2: Deno: the retry and `incoming: true` paths send no push.
-- [ ] AC3: Deno: `end-call` `cancelled` and `missed` send a cancel push; `declined` and `ended` send none.
-- [ ] AC4: Deno: an APNs `410` deletes that device row; an APNs network error still returns the call with a token.
-- [ ] AC5: The [3] backend tests still pass, and `supabase db reset && supabase test db && supabase db lint` pass.
+- [x] AC1: Deno: `start-call` creating a new call sends exactly one ring push per callee device with a `voip_token`, to `api.sandbox.push.apple.com` for `sandbox` rows and `api.push.apple.com` for `production`, with the headers in Overview §2 (stubbed `fetch`).
+- [x] AC2: Deno: the retry and `incoming: true` paths send no push.
+- [x] AC3: Deno: `end-call` `cancelled` and `missed` send a cancel push; `declined` and `ended` send none.
+- [x] AC4: Deno: an APNs `410` deletes that device row; an APNs network error still returns the call with a token.
+- [x] AC5: The [3] backend tests still pass, and `supabase db reset && supabase test db && supabase db lint` pass.
 - [ ] AC6 (hosted, manual): after setup, the functions are deployed and `start-call` on the hosted project returns a LiveKit Cloud token. A real push reaches a registered phone (checked together with [8] Frontend AC1).
-- [ ] AC7: No secret or `.p8` content is committed.
+- [x] AC7: No secret or `.p8` content is committed.
 
 ## Required Changes
 - **APNs helper**: see [Overview](#overview).
@@ -151,4 +151,19 @@ A end-call cancelled ─► cancel push ─► B ends CallKit call ─► local 
 | Free Supabase project paused | Med | Calls fail | PRD [1] open question about a keep-alive ping |
 
 ---
-*Status: READY — ticket [8] backend*
+## Implementation Status
+| AC | Status | Evidence / notes |
+|---|---|---|
+| AC1 | ✅ done | `apns.test.ts` AC1: one push per voip device, sandbox and production hosts, all four headers, payload |
+| AC2 | ✅ done | `apns.test.ts` AC2: retry and `incoming` send nothing |
+| AC3 | ✅ done | `apns.test.ts` AC3: cancelled and missed send 2 pushes each, declined and ended none |
+| AC4 | ✅ done | 410 and BadDeviceToken rows deleted, 500 row kept, call returned with token; unit test shows a network error does not throw |
+| AC5 | ✅ done | 14 Deno tests pass (6 new, 8 from [3]); `supabase db reset`, `supabase test db` (162 tests) and `supabase db lint` pass |
+| AC6 | ⚠️ unverified | Needs the paid Apple account, APNs key and LiveKit Cloud (open-items row 13); nothing deployed |
+| AC7 | ✅ done | gitleaks over the changed files finds nothing; `.env.example` holds no key |
+
+### Needs attention
+- Adam: do the Manual setup, `supabase secrets set`, deploy, and check AC6 together with [8] Frontend AC1 (open-items row 13).
+- Open question about the missed-call notification stays in open-items row 25.
+
+*Status: PARTIAL — PR #68*

@@ -192,8 +192,7 @@ struct InCallView: View {
                     corner = target
                     drag = .zero
                 }
-            }, including: medium || panel ? .subviews : .all
-        )
+            }, including: medium || panel ? .subviews : .all)
         .offset(medium ? .zero : drag)
         .id(reduceMotion ? AnyHashable(shown) : AnyHashable(0))
         .transition(.opacity)
@@ -321,38 +320,6 @@ struct Frost<S: Shape>: View {
     }
 }
 
-struct CallControlButton: View {
-    enum Style { case frosted, active, end }
-
-    let symbol: String
-    let label: String
-    var style = Style.frosted
-    var size: CGFloat = 56
-    var tint = Color("TextPrimary")
-    let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size == 56 ? 26 : 22, weight: .semibold))
-                .foregroundStyle(style == .frosted ? tint : Color(style == .active ? "OnAccent" : "OnDanger"))
-                .frame(width: size, height: size)
-                .background {
-                    switch style {
-                    case .frosted: Frost(shape: Circle())
-                    case .active: Circle().fill(Color("Accent"))
-                    case .end: Circle().fill(Color("Danger"))
-                    }
-                }
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressableButtonStyle())
-        .opacity(isEnabled ? 1 : 0.4)
-        .accessibilityLabel(label)
-    }
-}
-
 struct NamePill: View {
     let name: String
     let start: Date?
@@ -445,7 +412,7 @@ struct Feed: View {
             Color("Background")
                 .overlay {
                     VStack(spacing: 14) {
-                        Avatar(profile: profile, size: avatar, outline: avatar >= 96 ? 2.5 : 2)
+                        Avatar(profile: profile, size: avatar)
                         if big {
                             VStack(spacing: 6) {
                                 Text(profile?.displayName ?? "")

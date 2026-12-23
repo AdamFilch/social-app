@@ -170,3 +170,43 @@ Deno.test("AC8: the start-call token joins the LiveKit room, and start-call is b
   assertEquals(busy.body.error, "busy");
   await reset();
 });
+
+function asUser(jwt: string) {
+  return createClient(url, anonKey, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${jwt}` } } });
+}
+
+Deno.test("AC11: start-call returns 403 not_paired once the pair has ended", async () => {
+  const twoA = await signIn("2a@example.com");
+  const ended = await admin.from("pairs").update({ ended_at: new Date().toISOString() }).eq("user_a", "55555555-5555-5555-5555-555555555555");
+  assertEquals(ended.error, null);
+  try {
+    const res = await call("start-call", twoA, { kind: "audio" });
+    assertEquals(res.status, 403);
+    assertEquals(res.body.error, "not_paired");
+  } finally {
+    await admin.from("pairs").update({ ended_at: null }).eq("user_a", "55555555-5555-5555-5555-555555555555");
+  }
+});
+
+Deno.test("AC8: two simultaneous accepts of each other's codes leave one active pair", async () => {
+  const a = asUser(stranger);
+  const b = asUser(await signIn("3b@example.com"));
+  const A = "33333333-3333-3333-3333-333333333333";
+  const B = "77777777-7777-7777-7777-777777777777";
+  const involved = `user_a.in.(${A},${B}),user_b.in.(${A},${B})`;
+  try {
+    const codeA = (await a.rpc("pair_invite")).data.code;
+    const codeB = (await b.rpc("pair_invite")).data.code;
+    const [ra, rb] = await Promise.all([a.rpc("accept_invite", { p_code: codeB }), b.rpc("accept_invite", { p_code: codeA })]);
+    assertEquals(ra.error, null);
+    assertEquals(rb.error, null);
+    const results = [ra.data, rb.data];
+    assertEquals(results.filter((r) => r.pair_id).length, 1);
+    assertEquals(results.filter((r) => r.error === "already_paired").length, 1);
+    const { data } = await admin.from("pairs").select("id").is("ended_at", null).or(involved);
+    assertEquals(data!.length, 1);
+  } finally {
+    await admin.from("pairs").delete().or(involved);
+    await admin.from("pair_invites").delete().in("created_by", [A, B]);
+  }
+});

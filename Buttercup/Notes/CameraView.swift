@@ -9,14 +9,14 @@ final class Camera: NSObject {
     var status: Status = .unknown
     var isInterrupted = false
     @ObservationIgnored nonisolated(unsafe) let session = AVCaptureSession()
-    @ObservationIgnored nonisolated(unsafe) private let output = AVCapturePhotoOutput()
-    @ObservationIgnored nonisolated(unsafe) private var input: AVCaptureDeviceInput?
+    @ObservationIgnored private nonisolated(unsafe) let output = AVCapturePhotoOutput()
+    @ObservationIgnored private nonisolated(unsafe) var input: AVCaptureDeviceInput?
     @ObservationIgnored private let queue = DispatchQueue(label: "camera")
     @ObservationIgnored private var onCapture: ((UIImage) -> Void)?
     @ObservationIgnored private var zoomBase: CGFloat = 1
     @ObservationIgnored private var zoomFactor: CGFloat = 1
     #if DEBUG && targetEnvironment(simulator)
-    var still: UIImage?
+        var still: UIImage?
     #endif
 
     override init() {
@@ -41,11 +41,11 @@ final class Camera: NSObject {
         default: status = .unavailable; return
         }
         #if DEBUG && targetEnvironment(simulator)
-        if UserDefaults.standard.bool(forKey: "notePhotoStub") {
-            still = await Self.testClipFrame()
-            status = still == nil ? .unavailable : .ready
-            return
-        }
+            if UserDefaults.standard.bool(forKey: "notePhotoStub") {
+                still = await Self.testClipFrame()
+                status = still == nil ? .unavailable : .ready
+                return
+            }
         #endif
         zoomBase = 1
         zoomFactor = 1
@@ -73,10 +73,10 @@ final class Camera: NSObject {
         guard onCapture == nil, status == .ready else { return }
         onCapture = completion
         #if DEBUG && targetEnvironment(simulator)
-        if let still {
-            finish(still)
-            return
-        }
+            if let still {
+                finish(still)
+                return
+            }
         #endif
         queue.async { self.shoot(flash: flash) }
     }
@@ -97,7 +97,7 @@ final class Camera: NSObject {
         onCapture = nil
     }
 
-    nonisolated private func run(front: Bool) -> Bool {
+    private nonisolated func run(front: Bool) -> Bool {
         let position: AVCaptureDevice.Position = front ? .front : .back
         if input?.device.position != position {
             guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position),
@@ -126,35 +126,35 @@ final class Camera: NSObject {
         return true
     }
 
-    nonisolated private func halt() {
+    private nonisolated func halt() {
         if session.isRunning { session.stopRunning() }
     }
 
-    nonisolated private func apply(zoom factor: CGFloat) {
+    private nonisolated func apply(zoom factor: CGFloat) {
         guard let device = input?.device, (try? device.lockForConfiguration()) != nil else { return }
         device.videoZoomFactor = min(factor, device.maxAvailableVideoZoomFactor)
         device.unlockForConfiguration()
     }
 
-    nonisolated private func shoot(flash: Bool) {
+    private nonisolated func shoot(flash: Bool) {
         let settings = AVCapturePhotoSettings()
         if flash, output.supportedFlashModes.contains(.on) { settings.flashMode = .on }
         output.capturePhoto(with: settings, delegate: self)
     }
 
     #if DEBUG && targetEnvironment(simulator)
-    private static func testClipFrame() async -> UIImage? {
-        guard let url = Bundle.main.url(forResource: "test-clip", withExtension: "mp4") else { return nil }
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-        generator.appliesPreferredTrackTransform = true
-        guard let frame = try? await generator.image(at: .zero).image else { return nil }
-        return UIImage(cgImage: frame)
-    }
+        private static func testClipFrame() async -> UIImage? {
+            guard let url = Bundle.main.url(forResource: "test-clip", withExtension: "mp4") else { return nil }
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            guard let frame = try? await generator.image(at: .zero).image else { return nil }
+            return UIImage(cgImage: frame)
+        }
     #endif
 }
 
 extension Camera: AVCapturePhotoCaptureDelegate {
-    nonisolated func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+    nonisolated func photoOutput(_: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error _: Error?) {
         let data = photo.fileDataRepresentation()
         Task { @MainActor in
             guard let data, let image = UIImage(data: data) else {
@@ -185,15 +185,15 @@ struct CameraView: View {
     @ViewBuilder
     private var viewfinder: some View {
         #if DEBUG && targetEnvironment(simulator)
-        if let still = camera.still {
-            Image(uiImage: still)
-                .resizable()
-                .scaledToFill()
-        } else {
-            PreviewLayer(session: camera.session)
-        }
+            if let still = camera.still {
+                Image(uiImage: still)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                PreviewLayer(session: camera.session)
+            }
         #else
-        PreviewLayer(session: camera.session)
+            PreviewLayer(session: camera.session)
         #endif
     }
 }
@@ -201,14 +201,14 @@ struct CameraView: View {
 private struct PreviewLayer: UIViewRepresentable {
     let session: AVCaptureSession
 
-    func makeUIView(context: Context) -> PreviewView {
+    func makeUIView(context _: Context) -> PreviewView {
         let view = PreviewView()
         view.previewLayer.session = session
         view.previewLayer.videoGravity = .resizeAspectFill
         return view
     }
 
-    func updateUIView(_ view: PreviewView, context: Context) {}
+    func updateUIView(_: PreviewView, context _: Context) {}
 
     final class PreviewView: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }

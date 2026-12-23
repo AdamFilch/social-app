@@ -18,6 +18,40 @@ public struct Profile: Codable, Sendable, Identifiable {
     }
 }
 
+public struct Invite: Sendable, Equatable {
+    public let code: String
+    public let expiresAt: Date
+    public var display: String { InviteCode.display(code) }
+    public var url: URL { URL(string: "buttercup://invite/\(code)")! }
+}
+
+public struct InvitePreview: Sendable, Equatable, Identifiable {
+    public let code: String
+    public let inviterName: String
+    public let inviterTint: String?
+    public var id: String { code }
+}
+
+public struct PairCelebration: Sendable, Equatable {
+    public var restored: Bool
+}
+
+private struct PairingReply: Decodable {
+    let error: String?
+    let code: String?
+    let expiresAt: Date?
+    let inviterName: String?
+    let inviterTint: String?
+    let restored: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case error, code, restored
+        case expiresAt = "expires_at"
+        case inviterName = "inviter_name"
+        case inviterTint = "inviter_tint"
+    }
+}
+
 @Observable @MainActor
 public final class SessionStore {
     public enum State: Equatable {
@@ -32,7 +66,20 @@ public final class SessionStore {
     public private(set) var partner: Profile?
     public private(set) var pairedAt: Date?
     public var inviteError: String?
-    private var pendingInviteCode: String?
+    public var pendingPreview: InvitePreview?
+    public var prefill: String?
+    public var celebration: PairCelebration?
+    public var linkWhilePaired = false
+    public private(set) var previewing = false
+    public private(set) var accepting = false
+    private var restoredHint: Bool?
+    private var unpairedSince = Date()
+    private var pendingInviteCode: String? {
+        get { UserDefaults.standard.string(forKey: "pendingInviteCode") }
+        set {
+            if let newValue { UserDefaults.standard.set(newValue, forKey: "pendingInviteCode") } else { UserDefaults.standard.removeObject(forKey: "pendingInviteCode") }
+        }
+    }
 
     public init() {
         let info = Bundle.main.infoDictionary ?? [:]
@@ -40,9 +87,11 @@ public final class SessionStore {
             supabaseURL: URL(string: info["SUPABASE_URL"] as? String ?? "")!,
             supabaseKey: info["SUPABASE_ANON_KEY"] as? String ?? ""
         )
+        if client.auth.currentSession != nil { loadCache() }
     }
 
     public func refresh() async {
+        let was = state
         let user: User
         do {
             user = try await client.auth.session.user
@@ -58,76 +107,159 @@ public final class SessionStore {
         guard let profiles: [Profile] = try? await client.from("profiles").select().execute().value else { return restore() }
         me = profiles.first { $0.id == user.id }
         partner = profiles.first { $0.id != user.id }
-        let pairs: [[String: Date]]? = try? await client.from("pairs").select("created_at").execute().value
+        let pairs: [[String: Date]]? = try? await client.from("pairs").select("created_at").is("ended_at", value: nil).execute().value
         pairedAt = pairs?.first?["created_at"]
         Self.defaults?.set(try? JSONEncoder().encode(Saved(me: me, partner: partner, pairedAt: pairedAt)), forKey: Self.savedKey)
         if me?.displayName.isEmpty ?? true {
             state = .needsName
         } else if partner == nil {
+            if state != .unpaired { unpairedSince = .now }
             state = .unpaired
             if let code = pendingInviteCode {
                 pendingInviteCode = nil
-                await acceptInvite(code)
+                prefill = InviteCode.display(code)
             }
         } else {
+            pendingInviteCode = nil
+            pendingPreview = nil
+            inviteError = nil
+            if was == .unpaired, celebration == nil {
+                celebration = PairCelebration(restored: restoredHint ?? ((pairedAt ?? .now) < unpairedSince))
+            }
             state = .ready
-            await pickTintIfNeeded()
+            Task { await pickTintIfNeeded() }
         }
     }
 
-    public func sendCode(to email: String) async throws {
-        try await client.auth.signInWithOTP(email: email)
-    }
-
-    public func verify(email: String, code: String) async throws {
-        try await client.auth.verifyOTP(email: email, token: code, type: .email)
+    public func signInWithApple(idToken: String, nonce: String, givenName: String?) async throws {
+        try await client.auth.signInWithIdToken(credentials: .init(provider: .apple, idToken: idToken, nonce: nonce))
+        if let givenName, !givenName.isEmpty {
+            try await client.auth.update(user: .init(data: ["given_name": .string(givenName)]))
+        }
         await refresh()
     }
 
-    public func saveName(_ name: String) async throws {
+    #if DEBUG
+        public func signIn(email: String, password: String) async throws {
+            try await client.auth.signIn(email: email, password: password)
+            await refresh()
+        }
+    #endif
+
+    public func saveName(_ name: String, tint: String) async throws {
         guard let me else { return }
         try await client.from("profiles")
-            .update(["display_name": name, "time_zone": TimeZone.current.identifier])
+            .update(["display_name": name, "time_zone": TimeZone.current.identifier, "avatar_tint": tint])
             .eq("id", value: me.id)
             .execute()
         await refresh()
     }
 
-    public func createInvite() async throws -> String {
-        let row: [String: String] = try await client.from("pair_invites")
-            .insert([String: String](), returning: .representation)
-            .select("code")
-            .single()
-            .execute()
-            .value
-        return row["code"] ?? ""
+    public var appleGivenName: String? {
+        client.auth.currentUser?.userMetadata["given_name"]?.stringValue
+    }
+
+    public func invite(new: Bool = false) async throws -> Invite {
+        let reply: PairingReply = try await client.rpc("pair_invite", params: ["p_new": new]).execute().value
+        guard let code = reply.code, let expiresAt = reply.expiresAt else { throw URLError(.badServerResponse) }
+        return Invite(code: code, expiresAt: expiresAt)
+    }
+
+    public func isPaired() async -> Bool? {
+        guard let rows: [[String: String]] = try? await client.from("pairs").select("id").is("ended_at", value: nil).execute().value else { return nil }
+        return !rows.isEmpty
+    }
+
+    @discardableResult
+    public func preview(_ input: String) async -> InvitePreview? {
+        inviteError = nil
+        guard let code = InviteCode.parse(input) else {
+            inviteError = "That's not a buttercup code. Check it and try again"
+            return nil
+        }
+        previewing = true
+        defer { previewing = false }
+        let reply: PairingReply
+        do {
+            reply = try await client.rpc("invite_preview", params: ["p_code": code]).execute().value
+        } catch {
+            inviteError = "Couldn't check that code. Check your connection and try again"
+            return nil
+        }
+        if let error = reply.error {
+            await fail(error)
+            return nil
+        }
+        guard let name = reply.inviterName else { return nil }
+        let preview = InvitePreview(code: code, inviterName: name, inviterTint: reply.inviterTint)
+        pendingPreview = preview
+        return preview
     }
 
     public func openInvite(_ url: URL) async {
-        guard state != .ready, url.scheme == "buttercup", url.host() == "invite", !url.lastPathComponent.isEmpty else { return }
-        pendingInviteCode = url.lastPathComponent
-        if state == .unpaired { await refresh() }
+        guard url.scheme == "buttercup", url.host() == "invite", let code = InviteCode.parse(url.absoluteString) else { return }
+        if state == .ready {
+            linkWhilePaired = true
+        } else if state == .unpaired {
+            prefill = InviteCode.display(code)
+        } else {
+            pendingInviteCode = code
+        }
     }
 
     public func acceptInvite(_ code: String) async {
         inviteError = nil
+        accepting = true
+        defer { accepting = false }
+        let reply: PairingReply
         do {
-            try await client.rpc("accept_invite", params: ["p_code": code]).execute()
-            await refresh()
+            reply = try await client.rpc("accept_invite", params: ["p_code": code]).execute().value
         } catch {
-            let message = (error as? PostgrestError)?.message ?? ""
-            inviteError = switch message {
-            case "invite_not_found": "That code isn't right."
-            case "invite_expired": "That invite has expired. Ask for a new one."
-            case "invite_used": "That invite was already used."
-            case "cannot_pair_self": "That's your own invite."
-            case "already_paired": "You're already paired."
-            default: "Couldn't pair. Try again."
-            }
+            pendingPreview = nil
+            inviteError = "Couldn't check that code. Check your connection and try again"
+            return
+        }
+        pendingPreview = nil
+        if let error = reply.error {
+            await fail(error)
+            return
+        }
+        restoredHint = reply.restored
+        await refresh()
+        restoredHint = nil
+    }
+
+    public func shownTints() -> (me: String?, partner: String?) {
+        guard let me, let partner else { return (me?.avatarTint, partner?.avatarTint) }
+        func shown(_ one: Profile, _ other: Profile) -> String? {
+            guard one.avatarTint == other.avatarTint, one.createdAt > other.createdAt else { return one.avatarTint }
+            return Self.tints.first { $0 != other.avatarTint }
+        }
+        return (shown(me, partner), shown(partner, me))
+    }
+
+    private func fail(_ error: String) async {
+        if error == "already_paired" {
+            await refresh()
+            if state == .ready { return }
+        }
+        inviteError = switch error {
+        case "invite_not_found": "No invite with that code. Check it and try again"
+        case "invite_expired": "That code has expired. Ask them for a new one"
+        case "invite_used": "That code's already been used. Ask them for a new one"
+        case "cannot_pair_self": "That's your own code. Enter the one on their phone"
+        case "rate_limited": "Too many tries. Wait a few minutes."
+        case "already_paired": "They're already paired with someone else"
+        default: "Couldn't check that code. Check your connection and try again"
         }
     }
 
     public func signOut() async {
+        pendingInviteCode = nil
+        pendingPreview = nil
+        celebration = nil
+        inviteError = nil
+        prefill = nil
         try? await client.auth.signOut()
         await refresh()
     }
@@ -142,16 +274,24 @@ public final class SessionStore {
     private static let defaults = UserDefaults(suiteName: Outbox.appGroup)
 
     private func restore() {
-        guard state == .loading || state == .offline else { return }
-        guard let data = Self.defaults?.data(forKey: Self.savedKey),
-              let saved = try? JSONDecoder().decode(Saved.self, from: data) else {
+        if state == .signedOut {
             state = .offline
             return
         }
+        guard state == .loading || state == .offline else { return }
+        if !loadCache() { state = .offline }
+    }
+
+    @discardableResult
+    private func loadCache() -> Bool {
+        guard let data = Self.defaults?.data(forKey: Self.savedKey),
+              let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return false }
         me = saved.me
         partner = saved.partner
         pairedAt = saved.pairedAt
         state = me?.displayName.isEmpty ?? true ? .needsName : partner == nil ? .unpaired : .ready
+        if state == .unpaired { unpairedSince = .now }
+        return true
     }
 
     private func pickTintIfNeeded() async {

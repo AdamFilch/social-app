@@ -117,7 +117,7 @@ struct NoteImage: View {
                         .resizable()
                         .scaledToFill()
                         .transition(.opacity)
-                } else if failed && glyph {
+                } else if failed, glyph {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(Color("TextSecondary"))
                 }

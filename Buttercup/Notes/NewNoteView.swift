@@ -46,7 +46,7 @@ struct NewNoteView: View {
         ZStack(alignment: .top) {
             content
                 .ignoresSafeArea(.keyboard)
-            if editing && tab == .text {
+            if editing, tab == .text {
                 GeometryReader { geo in
                     let top = min(toolsRest, geo.size.height - Self.toolsHeight)
                     textTools(raised: top < toolsRest)
@@ -68,7 +68,7 @@ struct NewNoteView: View {
         }
         .animation(.easeOut(duration: 0.15), value: tab)
         .task(id: [draft.mode == .photo && draft.photo == nil, front, scenePhase == .active]) {
-            if draft.mode == .photo && draft.photo == nil && scenePhase == .active {
+            if draft.mode == .photo, draft.photo == nil, scenePhase == .active {
                 await camera.start(front: front)
             } else {
                 camera.stop()
@@ -166,7 +166,7 @@ struct NewNoteView: View {
 
     private func retake() {
         let clear = { withAnimation(.easeOut(duration: 0.15)) { draft.reset(to: .photo) } }
-        if draft.drawing.strokes.isEmpty && draft.items.isEmpty {
+        if draft.drawing.strokes.isEmpty, draft.items.isEmpty {
             clear()
         } else {
             pendingDiscard = clear
@@ -293,7 +293,7 @@ struct NewNoteView: View {
             }
             .onEnded { value in
                 let shouldClose = value.translation.height > height * 0.3 || value.velocity.height > 600
-                if shouldClose && !draft.hasProgress {
+                if shouldClose, !draft.hasProgress {
                     dismiss()
                     return
                 }

@@ -2,15 +2,13 @@ import ButtercupKit
 import SwiftUI
 
 enum AppTab: CaseIterable {
-    case calling, notes, sounds, hobbies, settings
+    case calling, notes, sounds
 
     var title: String {
         switch self {
         case .calling: "Calling"
         case .notes: "Notes"
         case .sounds: "Sounds"
-        case .hobbies: "Hobbies"
-        case .settings: "Settings"
         }
     }
 
@@ -19,8 +17,6 @@ enum AppTab: CaseIterable {
         case .calling: "phone"
         case .notes: "note.text"
         case .sounds: "speaker.wave.2"
-        case .hobbies: "star"
-        case .settings: "gearshape"
         }
     }
 }
@@ -37,6 +33,7 @@ struct ContentView: View {
     @State private var toast: NoteSendResult?
     @State private var toastCount = 0
     @State private var openNotes: OpenNotes?
+    @State private var showsSettings = false
 
     var body: some View {
         TabView(selection: $selection) {
@@ -50,10 +47,6 @@ struct ContentView: View {
                             NotesTab(onSent: showToast, open: $openNotes, notesChanged: notesChanged)
                         case .sounds:
                             SoundsTab(soundsChanged: soundsChanged, recordOpen: $recordOpen)
-                        case .hobbies:
-                            Text(tab.title)
-                        case .settings:
-                            SettingsView()
                         }
                     }
                     .toolbar(.hidden, for: .tabBar)
@@ -73,6 +66,29 @@ struct ContentView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             TabBar(selection: $selection)
+        }
+        .overlay {
+            @Bindable var session = session
+            DialogCard(isPresented: $session.linkWhilePaired) {
+                Text("You're paired with \(session.partner?.displayName ?? "")").font(.title3.weight(.heavy))
+                Text("Leave the pair in Settings first.")
+                HStack(spacing: 12) {
+                    Button("Not now") { session.linkWhilePaired = false }
+                    Button("Open Settings") {
+                        session.linkWhilePaired = false
+                        showsSettings = true
+                    }
+                }
+                .buttonStyle(PillButtonStyle(kind: .secondary, height: 52))
+            }
+        }
+        .environment(\.openSettings) { showsSettings = true }
+        .sheet(isPresented: $showsSettings) {
+            SettingsView(paired: session.state == .ready)
+                .presentationDetents([.medium, .large])
+        }
+        .onChange(of: calls.phase) { _, phase in
+            if phase == .incoming { showsSettings = false }
         }
         .accessibilityHidden(openNotes != nil || recordOpen)
         .overlay { RecordFlow(open: $recordOpen) }
@@ -95,7 +111,8 @@ struct ContentView: View {
         .accessibilityHidden(calls.showsCallScreen)
         .overlay {
             if calls.showsCallScreen {
-                Group {
+                ZStack {
+                    Color.black.ignoresSafeArea()
                     if calls.phase == .outgoing { OutgoingView() } else { InCallView() }
                 }
                 .accessibilityAddTraits(.isModal)
