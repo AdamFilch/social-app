@@ -42,13 +42,13 @@ struct Sticker: Identifiable {
 
     func render() -> CIImage? {
         switch kind {
-        case .image(let name):
+        case let .image(name):
             Self.imageURL(name).flatMap { CIImage(contentsOf: $0) }
-        case .emoji(let emoji):
+        case let .emoji(emoji):
             Self.draw(emoji, font: .systemFont(ofSize: 360), color: .black, outline: nil)
-        case .text(let text, let color):
+        case let .text(text, color):
             Self.draw(text, font: .systemFont(ofSize: 160, weight: .heavy).rounded, color: color.uiColor, outline: InkColour.ink.uiColor)
-        case .drawing(let image):
+        case let .drawing(image):
             image
         }
     }
@@ -99,6 +99,7 @@ final class StickerLayer {
     private(set) var items: [PlacedSticker] = [] {
         didSet { compositor.items = items }
     }
+
     var selected: UUID?
     var tab = EffectTab.stickers
     private(set) var drops = 0

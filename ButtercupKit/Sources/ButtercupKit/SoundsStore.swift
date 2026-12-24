@@ -14,7 +14,32 @@ public struct SoundRecord: Codable, Sendable, Identifiable, Equatable {
     public let trimEndMs: Int
     public let position: Int
 
-    public init(id: UUID, senderId: UUID, title: String, emoji: String? = nil, audioPath: String, durationMs: Int, trimStartMs: Int = 0, trimEndMs: Int? = nil, position: Int = 0) {
+    public static let titleLimit = 30
+    static let minimumDurationMs = 100
+
+    public static func titleLength(_ title: String) -> Int {
+        title.unicodeScalars.count
+    }
+
+    public static func limitedTitle(_ title: String) -> String {
+        var title = title
+        while titleLength(title) > titleLimit {
+            title.removeLast()
+        }
+        return title
+    }
+
+    public init(
+        id: UUID,
+        senderId: UUID,
+        title: String,
+        emoji: String? = nil,
+        audioPath: String,
+        durationMs: Int,
+        trimStartMs: Int = 0,
+        trimEndMs: Int? = nil,
+        position: Int = 0
+    ) {
         self.id = id
         self.senderId = senderId
         self.title = title
@@ -27,7 +52,17 @@ public struct SoundRecord: Codable, Sendable, Identifiable, Equatable {
     }
 
     public func edited(title: String, emoji: String?, trimStartMs: Int, trimEndMs: Int) -> SoundRecord {
-        SoundRecord(id: id, senderId: senderId, title: title, emoji: emoji, audioPath: audioPath, durationMs: durationMs, trimStartMs: trimStartMs, trimEndMs: trimEndMs, position: position)
+        SoundRecord(
+            id: id,
+            senderId: senderId,
+            title: title,
+            emoji: emoji,
+            audioPath: audioPath,
+            durationMs: durationMs,
+            trimStartMs: trimStartMs,
+            trimEndMs: trimEndMs,
+            position: position
+        )
     }
 
     enum CodingKeys: String, CodingKey {
@@ -45,34 +80,54 @@ public final class SoundsStore {
     public static let directory = Outbox.directory.appending(path: "Sounds")
     private static let listURL = directory.appending(path: "list.json")
 
-    public enum SaveError: Error { case signedOut }
+    public enum SaveError: Error { case signedOut, noAudio }
 
-    public private(set) var cached: [SoundRecord]?
-    public private(set) var pending: [SoundRecord] = []
-    private var edits: [Edit] = []
-    private let client: SupabaseClient
-    private let outbox: Outbox
-
-    private enum Edit {
+    enum Change {
+        case upload(SoundRecord)
         case update(OutboxAction.UpdateSound)
         case delete(UUID)
         case reorder(OutboxAction.ReorderSounds)
     }
 
+    public private(set) var cached: [SoundRecord]?
+    public var uploadFailed = false
+    private var queued: [(id: UUID, change: Change)] = []
+    private let client: SupabaseClient
+    private let outbox: Outbox
+
+    public var pending: [SoundRecord] {
+        queued.reversed().compactMap { if case let .upload(sound) = $0.change { sound } else { nil } }
+    }
+
     public var all: [SoundRecord]? {
-        guard cached != nil || !pending.isEmpty else { return nil }
+        let mine = Self.sent(pending, by: client.auth.currentUser?.id)
+        guard cached != nil || !mine.isEmpty else { return nil }
         let known = Set((cached ?? []).map(\.id))
-        var list = pending.filter { !known.contains($0.id) } + (cached ?? [])
-        for edit in edits {
-            switch edit {
-            case .update(let change):
-                guard let i = list.firstIndex(where: { $0.id == change.soundId }) else { continue }
-                list[i] = list[i].edited(title: change.title, emoji: change.emoji, trimStartMs: change.trimStartMs, trimEndMs: change.trimEndMs)
-            case .delete(let id):
+        return Self.overlay(queued.map(\.change), on: mine.filter { !known.contains($0.id) } + (cached ?? []))
+    }
+
+    static func sent(_ sounds: [SoundRecord], by sender: UUID?) -> [SoundRecord] {
+        sounds.filter { $0.senderId == sender }
+    }
+
+    static func overlay(_ changes: [Change], on sounds: [SoundRecord]) -> [SoundRecord] {
+        var list = sounds
+        for change in changes {
+            switch change {
+            case .upload:
+                break
+            case let .update(edit):
+                guard let index = list.firstIndex(where: { $0.id == edit.soundId }) else { continue }
+                list[index] = list[index].edited(
+                    title: edit.title,
+                    emoji: edit.emoji,
+                    trimStartMs: edit.trimStartMs,
+                    trimEndMs: edit.trimEndMs
+                )
+            case let .delete(id):
                 list.removeAll { $0.id == id }
-            case .reorder(let order):
-                let byID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                list = order.apply(to: list.map(\.id)).compactMap { byID[$0] }
+            case let .reorder(order):
+                list = order.apply(to: list)
             }
         }
         return list
@@ -82,30 +137,37 @@ public final class SoundsStore {
         self.client = client
         self.outbox = outbox
         cached = (try? Data(contentsOf: Self.listURL)).flatMap { try? JSONDecoder().decode([SoundRecord].self, from: $0) }
-        reloadQueue()
-    }
-
-    private func reloadQueue() {
-        let actions = ((try? outbox.context.fetch(FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt)]))) ?? [])
-            .filter(\.kind.isSound)
-        let decoder = JSONDecoder()
-        pending = actions.reversed()
-            .filter { $0.kind == .uploadSound }
-            .compactMap { try? decoder.decode(OutboxAction.UploadSound.self, from: $0.payload) }
-            .map(Self.record)
-        edits = actions.compactMap { action in
-            switch action.kind {
-            case .updateSound: (try? decoder.decode(OutboxAction.UpdateSound.self, from: action.payload)).map(Edit.update)
-            case .deleteSound: (try? decoder.decode(OutboxAction.DeleteSound.self, from: action.payload)).map { .delete($0.soundId) }
-            case .reorderSounds: (try? decoder.decode(OutboxAction.ReorderSounds.self, from: action.payload)).map(Edit.reorder)
-            default: nil
-            }
+        queued = waiting().compactMap(Self.queued)
+        outbox.onDropped = { [weak self] id, kind in
+            self?.queued.removeAll { $0.id == id }
+            if kind == .uploadSound { self?.uploadFailed = true }
         }
     }
 
+    private func waiting() -> [OutboxAction] {
+        (try? outbox.context.fetch(FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+    }
+
+    private static func queued(_ action: OutboxAction) -> (id: UUID, change: Change)? {
+        let decoder = JSONDecoder()
+        let change: Change? = switch action.kind {
+        case .sendNote: nil
+        case .uploadSound:
+            (try? decoder.decode(OutboxAction.UploadSound.self, from: action.payload)).map { .upload(record($0)) }
+        case .updateSound:
+            (try? decoder.decode(OutboxAction.UpdateSound.self, from: action.payload)).map(Change.update)
+        case .deleteSound:
+            (try? decoder.decode(OutboxAction.DeleteSound.self, from: action.payload)).map { .delete($0.soundId) }
+        case .reorderSounds:
+            (try? decoder.decode(OutboxAction.ReorderSounds.self, from: action.payload)).map(Change.reorder)
+        }
+        return change.map { (action.id, $0) }
+    }
+
     private func enqueue(_ kind: OutboxAction.Kind, _ payload: some Encodable) {
-        outbox.enqueue(OutboxAction(kind: kind, payload: payload))
-        reloadQueue()
+        let action = OutboxAction(kind: kind, payload: payload)
+        if let entry = Self.queued(action) { queued.append(entry) }
+        outbox.enqueue(action)
     }
 
     private static func record(_ sound: OutboxAction.UploadSound) -> SoundRecord {
@@ -118,15 +180,20 @@ public final class SoundsStore {
         )
     }
 
+    static func checkAudio(durationMs: Int) throws {
+        guard durationMs >= SoundRecord.minimumDurationMs else { throw SaveError.noAudio }
+    }
+
     public func save(fileURL: URL, title: String, durationMs: Int) throws {
+        try Self.checkAudio(durationMs: durationMs)
         guard let sender = client.auth.currentUser?.id else { throw SaveError.signedOut }
         let id = UUID()
         let upload = OutboxAction.UploadSound(
             soundId: id,
             senderId: sender,
             filePath: "Sounds/\(id.uuidString.lowercased()).m4a",
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            durationMs: min(max(durationMs, 1), 10000)
+            title: SoundRecord.limitedTitle(title.trimmingCharacters(in: .whitespacesAndNewlines)),
+            durationMs: min(durationMs, 10000)
         )
         let record = Self.record(upload)
         try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
@@ -137,7 +204,7 @@ public final class SoundsStore {
     public func update(_ sound: SoundRecord, title: String, emoji: String?, trimStartMs: Int, trimEndMs: Int) {
         enqueue(.updateSound, OutboxAction.UpdateSound(
             soundId: sound.id,
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+            title: SoundRecord.limitedTitle(title.trimmingCharacters(in: .whitespacesAndNewlines)),
             emoji: emoji,
             trimStartMs: trimStartMs,
             trimEndMs: trimEndMs
@@ -153,6 +220,8 @@ public final class SoundsStore {
     }
 
     public func sounds() async throws -> [SoundRecord] {
+        let stillWaiting = Set(waiting().map(\.id))
+        let sentBefore = Set(queued.map(\.id)).subtracting(stillWaiting)
         let rows: [SoundRecord] = try await client.from("sounds")
             .select("id, sender_id, title, emoji, audio_path, duration_ms, trim_start_ms, trim_end_ms, position")
             .order("position")
@@ -161,9 +230,11 @@ public final class SoundsStore {
         cached = rows
         try? FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
         try? JSONEncoder().encode(rows).write(to: Self.listURL, options: .atomic)
-        reloadQueue()
+        queued.removeAll { sentBefore.contains($0.id) }
         let keep = Set((rows + pending).map { localURL(for: $0).lastPathComponent } + [Self.listURL.lastPathComponent])
-        for url in (try? FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)) ?? [] where !keep.contains(url.lastPathComponent) {
+        let manager = FileManager.default
+        let files = (try? manager.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)) ?? []
+        for url in files where !keep.contains(url.lastPathComponent) {
             try? FileManager.default.removeItem(at: url)
         }
         Task {
@@ -191,7 +262,7 @@ public final class SoundsStore {
             let task = Task {
                 let channel = client.channel("sounds")
                 let changes = channel.postgresChange(AnyAction.self, schema: "public", table: "sounds")
-                while (try? await channel.subscribeWithError()) == nil, !Task.isCancelled {
+                while await (try? channel.subscribeWithError()) == nil, !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(5))
                 }
                 continuation.yield()

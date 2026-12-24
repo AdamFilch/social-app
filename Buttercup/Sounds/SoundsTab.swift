@@ -19,13 +19,16 @@ struct SoundsTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Sounds")
-                    .font(.largeTitle.weight(.heavy))
-                    .foregroundStyle(Color("TextPrimary"))
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())) {
+                    Text("Sounds")
+                        .font(.largeTitle.weight(.heavy))
+                        .foregroundStyle(Color("TextPrimary"))
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    SettingsAvatarButton()
+                }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 12) {
                     RecordTile(sticker: !recordOpen && deleting == nil) { recordOpen = true }
-                        .onDrop(of: [.text], delegate: TileDrop(target: nil, sounds: $sounds, dragging: dragging, begin: { dragLive = true }, commit: commit))
+                        .onDrop(of: [.text], delegate: tileDrop(target: nil))
                     ForEach(sounds ?? []) { sound in
                         tile(sound)
                             .transition(.opacity)
@@ -53,13 +56,14 @@ struct SoundsTab: View {
             .padding(.bottom, 24)
         }
         .background(Color("Background"))
-        .onDrop(of: [.text], delegate: TileDrop(target: nil, reorders: false, sounds: $sounds, dragging: dragging, begin: { dragLive = true }, commit: commit))
+        .onDrop(of: [.text], delegate: tileDrop(target: nil, reorders: false))
         .sheet(item: $editing) { EditSoundSheet(sound: $0) }
         .sensoryFeedback(.error, trigger: player.failures)
         .onAppear { if sounds == nil { sounds = store.all } }
         .task(id: refresh) { await load() }
         .onChange(of: store.all) { _, rows in if let rows { show(rows) } }
         .onChange(of: soundsChanged) { refresh += 1 }
+        .onChange(of: recordOpen) { _, open in if open { player.stop() } }
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh += 1 } }
     }
 
@@ -94,11 +98,23 @@ struct SoundsTab: View {
             SoundTile(sound: sound, progress: nil) {}
                 .frame(width: 116, height: 108)
         }
-        .onDrop(of: [.text], delegate: TileDrop(target: sound.id, sounds: $sounds, dragging: dragging, begin: { dragLive = true }, commit: commit))
+        .onDrop(of: [.text], delegate: tileDrop(target: sound.id))
+    }
+
+    private func tileDrop(target: UUID?, reorders: Bool = true) -> TileDrop {
+        TileDrop(
+            target: target,
+            reorders: reorders,
+            sounds: $sounds,
+            dragging: dragging,
+            begin: { dragLive = true },
+            commit: commit
+        )
     }
 
     private func move(_ sound: SoundRecord, by offset: Int) {
-        guard var ids = sounds?.map(\.id), let from = ids.firstIndex(of: sound.id), ids.indices.contains(from + offset) else { return }
+        guard var ids = sounds?.map(\.id), let from = ids.firstIndex(of: sound.id),
+              ids.indices.contains(from + offset) else { return }
         ids.swapAt(from, from + offset)
         store.reorder(ids)
     }
@@ -115,8 +131,7 @@ struct SoundsTab: View {
         let live = dragLive
         dragging = nil
         dragLive = false
-        guard live else { return }
-        guard let ids = sounds?.map(\.id) else { return }
+        guard live, let ids = sounds?.map(\.id) else { return }
         if ids != store.all?.map(\.id) { store.reorder(ids) }
     }
 
@@ -128,8 +143,7 @@ struct SoundsTab: View {
     private func show(_ incoming: [SoundRecord]) {
         var rows = incoming
         if dragLive, let local = sounds?.map(\.id) {
-            let rank = Dictionary(local.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-            rows = rows.filter { rank[$0.id] == nil } + rows.filter { rank[$0.id] != nil }.sorted { rank[$0.id]! < rank[$1.id]! }
+            rows = OutboxAction.ReorderSounds(ids: local).apply(to: rows)
         } else {
             dragging = nil
         }
@@ -142,27 +156,28 @@ struct SoundsTab: View {
 
 private struct TileDrop: DropDelegate {
     let target: UUID?
-    var reorders = true
+    let reorders: Bool
     @Binding var sounds: [SoundRecord]?
     let dragging: UUID?
     let begin: () -> Void
     let commit: () -> Void
 
-    func dropEntered(info: DropInfo) {
+    func dropEntered(info _: DropInfo) {
         if dragging != nil { begin() }
-        guard reorders, let dragging, var list = sounds, let from = list.firstIndex(where: { $0.id == dragging }) else { return }
-        let to = target.flatMap { id in list.firstIndex { $0.id == id } } ?? 0
-        guard from != to else { return }
-        list.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+        guard reorders, let dragging, var list = sounds,
+              let from = list.firstIndex(where: { $0.id == dragging }) else { return }
+        let destination = target.flatMap { id in list.firstIndex { $0.id == id } } ?? 0
+        guard from != destination else { return }
+        list.move(fromOffsets: [from], toOffset: destination > from ? destination + 1 : destination)
         withAnimation(.easeOut(duration: 0.2)) { sounds = list }
     }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? {
+    func dropUpdated(info _: DropInfo) -> DropProposal? {
         if dragging != nil { begin() }
         return DropProposal(operation: .move)
     }
 
-    func performDrop(info: DropInfo) -> Bool {
+    func performDrop(info _: DropInfo) -> Bool {
         let wasDragging = dragging != nil
         commit()
         return wasDragging

@@ -1,0 +1,3 @@
+--swiftversion 6.0
+--exclude Buttercup.xcodeproj,ButtercupKit/.build,.build
+--disable redundantParens

@@ -13,34 +13,31 @@ struct WaveformTrack: View {
     var body: some View {
         Canvas { context, size in
             let inner = size.width - 20
-            let low: CGFloat = 4
-            let high = height * 0.75
             switch mode {
-            case .recording(_, let limit):
+            case let .recording(_, limit):
                 let slots = Int((limit / 0.19).rounded())
                 let slot = inner / CGFloat(slots)
-                for i in 0..<slots {
-                    let x = 10 + slot * (CGFloat(i) + 0.5)
-                    if i < levels.count {
-                        let h = low + CGFloat(levels[i]) * (high - low)
-                        context.fill(Path(roundedRect: CGRect(x: x - 1.5, y: (size.height - h) / 2, width: 3, height: h), cornerRadius: 1.5), with: .color(Color("TextPrimary")))
+                for index in 0 ..< slots {
+                    let center = 10 + slot * (CGFloat(index) + 0.5)
+                    if index < levels.count {
+                        drawBar(level: levels[index], center: center, in: context, size: size)
                     } else {
-                        context.fill(Path(ellipseIn: CGRect(x: x - 2, y: size.height / 2 - 2, width: 4, height: 4)), with: .color(Color("TextSecondary").opacity(0.35)))
+                        let dot = CGRect(x: center - 2, y: size.height / 2 - 2, width: 4, height: 4)
+                        context.fill(Path(ellipseIn: dot), with: .color(Color("TextSecondary").opacity(0.35)))
                     }
                 }
-            case .playback(let progress):
+            case let .playback(progress):
                 let count = max(Int(inner / 5), 1)
-                for i in 0..<count {
-                    let from = levels.count * i / count
-                    let to = max(levels.count * (i + 1) / count, from + 1)
-                    let level = levels.isEmpty ? 0 : levels[from..<min(to, levels.count)].max() ?? 0
-                    let h = low + CGFloat(level) * (high - low)
-                    let x = 10 + inner * (CGFloat(i) + 0.5) / CGFloat(count)
-                    context.fill(Path(roundedRect: CGRect(x: x - 1.5, y: (size.height - h) / 2, width: 3, height: h), cornerRadius: 1.5), with: .color(Color("TextPrimary")))
+                for index in 0 ..< count {
+                    let start = levels.count * index / count
+                    let end = max(levels.count * (index + 1) / count, start + 1)
+                    let level = levels.isEmpty ? 0 : levels[start ..< min(end, levels.count)].max() ?? 0
+                    let center = 10 + inner * (CGFloat(index) + 0.5) / CGFloat(count)
+                    drawBar(level: level, center: center, in: context, size: size)
                 }
                 if let progress {
-                    let x = 10 + inner * progress
-                    context.fill(Path(roundedRect: CGRect(x: x - 1.25, y: 6, width: 2.5, height: size.height - 12), cornerRadius: 1.25), with: .color(Color("Danger")))
+                    let playhead = CGRect(x: 10 + inner * progress - 1.25, y: 6, width: 2.5, height: size.height - 12)
+                    context.fill(Path(roundedRect: playhead, cornerRadius: 1.25), with: .color(Color("Danger")))
                 }
             }
         }
@@ -52,11 +49,18 @@ struct WaveformTrack: View {
         .accessibilityValue(value)
     }
 
+    private func drawBar(level: Float, center: CGFloat, in context: GraphicsContext, size: CGSize) {
+        let low: CGFloat = 4
+        let bar = low + CGFloat(level) * (height * 0.75 - low)
+        let rect = CGRect(x: center - 1.5, y: (size.height - bar) / 2, width: 3, height: bar)
+        context.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(Color("TextPrimary")))
+    }
+
     private var label: String {
         if case .recording = mode { "Recording" } else { "Recorded sound" }
     }
 
     private var value: String {
-        if case .recording(let elapsed, let limit) = mode { "\(Int(elapsed) / 2 * 2) of \(Int(limit)) seconds" } else { "" }
+        if case let .recording(elapsed, limit) = mode { "\(Int(elapsed) / 2 * 2) of \(Int(limit)) seconds" } else { "" }
     }
 }

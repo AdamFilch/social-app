@@ -2,15 +2,13 @@ import ButtercupKit
 import SwiftUI
 
 enum AppTab: CaseIterable {
-    case calling, notes, sounds, hobbies, settings
+    case calling, notes, sounds
 
     var title: String {
         switch self {
         case .calling: "Calling"
         case .notes: "Notes"
         case .sounds: "Sounds"
-        case .hobbies: "Hobbies"
-        case .settings: "Settings"
         }
     }
 
@@ -19,10 +17,14 @@ enum AppTab: CaseIterable {
         case .calling: "phone"
         case .notes: "note.text"
         case .sounds: "speaker.wave.2"
-        case .hobbies: "star"
-        case .settings: "gearshape"
         }
     }
+}
+
+private struct Toast: Equatable {
+    let message: String
+    let symbol: String
+    var failed = false
 }
 
 struct ContentView: View {
@@ -35,9 +37,10 @@ struct ContentView: View {
     @State private var recordOpen = false
     @State private var deletingSound: SoundRecord?
     @State private var selection: AppTab = .calling
-    @State private var toast: NoteSendResult?
+    @State private var toast: Toast?
     @State private var toastCount = 0
     @State private var openNotes: OpenNotes?
+    @State private var showsSettings = false
 
     var body: some View {
         TabView(selection: $selection) {
@@ -51,10 +54,6 @@ struct ContentView: View {
                             NotesTab(onSent: showToast, open: $openNotes, notesChanged: notesChanged)
                         case .sounds:
                             SoundsTab(soundsChanged: soundsChanged, recordOpen: $recordOpen, deleting: $deletingSound)
-                        case .hobbies:
-                            Text(tab.title)
-                        case .settings:
-                            SettingsView()
                         }
                     }
                     .toolbar(.hidden, for: .tabBar)
@@ -63,17 +62,37 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) {
             if let toast {
-                NoteToast(
-                    message: toastMessage(toast),
-                    symbol: toast == .online ? "checkmark" : "wifi.slash"
-                )
-                .padding(.bottom, 12)
-                .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { self.toast = nil } }
-                .transition(.opacity)
+                NoteToast(message: toast.message, symbol: toast.symbol)
+                    .padding(.bottom, 12)
+                    .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { self.toast = nil } }
+                    .transition(.opacity)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             TabBar(selection: $selection)
+        }
+        .overlay {
+            @Bindable var session = session
+            DialogCard(isPresented: $session.linkWhilePaired) {
+                Text("You're paired with \(session.partner?.displayName ?? "")").font(.title3.weight(.heavy))
+                Text("Leave the pair in Settings first.")
+                HStack(spacing: 12) {
+                    Button("Not now") { session.linkWhilePaired = false }
+                    Button("Open Settings") {
+                        session.linkWhilePaired = false
+                        showsSettings = true
+                    }
+                }
+                .buttonStyle(PillButtonStyle(kind: .secondary, height: 52))
+            }
+        }
+        .environment(\.openSettings) { showsSettings = true }
+        .sheet(isPresented: $showsSettings) {
+            SettingsView(paired: session.state == .ready)
+                .presentationDetents([.medium, .large])
+        }
+        .onChange(of: calls.phase) { _, phase in
+            if phase == .incoming { showsSettings = false }
         }
         .accessibilityHidden(openNotes != nil || recordOpen || deletingSound != nil)
         .overlay { RecordFlow(open: $recordOpen) }
@@ -94,7 +113,12 @@ struct ContentView: View {
                 }
             }
         }
-        .sensoryFeedback(.success, trigger: toastCount)
+        .sensoryFeedback(trigger: toastCount) { _, _ in toast?.failed == true ? .error : .success }
+        .onChange(of: sounds.uploadFailed, initial: true) { _, failed in
+            guard failed else { return }
+            sounds.uploadFailed = false
+            show(Toast(message: "Couldn't send your sound", symbol: "exclamationmark.circle", failed: true))
+        }
         .task(id: toastCount) {
             guard toast != nil else { return }
             try? await Task.sleep(for: .seconds(2.65))
@@ -103,7 +127,8 @@ struct ContentView: View {
         .accessibilityHidden(calls.showsCallScreen)
         .overlay {
             if calls.showsCallScreen {
-                Group {
+                ZStack {
+                    Color.black.ignoresSafeArea()
                     if calls.phase == .outgoing { OutgoingView() } else { InCallView() }
                 }
                 .accessibilityAddTraits(.isModal)
@@ -120,14 +145,16 @@ struct ContentView: View {
         .task { for await _ in sounds.changes() { soundsChanged += 1 } }
     }
 
-    private func toastMessage(_ result: NoteSendResult) -> String {
-        result == .online ? "Sent to \(session.partner?.displayName ?? "")" : "Sends when you're back online"
+    private func showToast(_ result: NoteSendResult) {
+        show(result == .online
+            ? Toast(message: "Sent to \(session.partner?.displayName ?? "")", symbol: "checkmark")
+            : Toast(message: "Sends when you're back online", symbol: "wifi.slash"))
     }
 
-    private func showToast(_ result: NoteSendResult) {
-        withAnimation(.easeOut(duration: 0.15)) { toast = result }
+    private func show(_ new: Toast) {
+        withAnimation(.easeOut(duration: 0.15)) { toast = new }
         toastCount += 1
-        AccessibilityNotification.Announcement(toastMessage(result)).post()
+        AccessibilityNotification.Announcement(new.message).post()
     }
 
     private var failureMessage: String {

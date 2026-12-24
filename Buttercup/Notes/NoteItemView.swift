@@ -108,7 +108,7 @@ struct NoteItemView: View {
             let dy = y * halfHeight
             return CGPoint(x: center.x + dx * cosine - dy * sine, y: center.y + dx * sine + dy * cosine)
         }
-        let inside = (radius...(side - radius))
+        let inside = (radius ... (side - radius))
         return corners.first { inside.contains($0.x) && inside.contains($0.y) }
             ?? CGPoint(x: min(max(corners[0].x, radius), side - radius), y: min(max(corners[0].y, radius), side - radius))
     }
@@ -126,11 +126,11 @@ struct NoteItemContent: View {
     var body: some View {
         let size = side * NoteItem.baseSize * scale
         switch kind {
-        case .sticker(let name):
+        case let .sticker(name):
             Stickers.image(name).resizable().scaledToFit().frame(width: size, height: size)
-        case .emoji(let emoji):
+        case let .emoji(emoji):
             Text(emoji).font(.system(size: size * 0.8)).frame(width: size, height: size)
-        case .text(let text, let font, let colour):
+        case let .text(text, font, colour):
             TextSticker(text: text, font: font, colour: colour, size: side * NoteItem.textSize * scale)
         }
     }

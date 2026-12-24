@@ -25,9 +25,14 @@ struct EditSoundSheet: View {
     }
 
     private var name: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var changed: Bool { name != sound.title || emoji != sound.emoji || start != sound.trimStartMs || end != sound.trimEndMs }
+    private var changed: Bool {
+        name != sound.title || emoji != sound.emoji || start != sound.trimStartMs || end != sound.trimEndMs
+    }
+
     private var canSave: Bool { changed && !name.isEmpty }
-    private var trimmed: SoundRecord { sound.edited(title: name, emoji: emoji, trimStartMs: start, trimEndMs: end) }
+    private var trimmed: SoundRecord {
+        sound.edited(title: name, emoji: emoji, trimStartMs: start, trimEndMs: end)
+    }
 
     var body: some View {
         ZStack {
@@ -131,7 +136,7 @@ struct EditSoundSheet: View {
                     durationMs: sound.durationMs,
                     start: $start,
                     end: $end,
-                    playhead: playing ? (Double(start) + player.progress(at: context.date) * Double(end - start)) / Double(max(sound.durationMs, 1)) : nil
+                    playhead: playing ? playhead(at: context.date) : nil
                 )
             }
             .onChange(of: start) { player.stop() }
@@ -151,6 +156,10 @@ struct EditSoundSheet: View {
             }
             .padding(.top, 4)
         }
+    }
+
+    private func playhead(at date: Date) -> Double {
+        (Double(start) + player.progress(at: date) * Double(end - start)) / Double(max(sound.durationMs, 1))
     }
 
     private func group(_ text: String, @ViewBuilder content: () -> some View) -> some View {
@@ -185,18 +194,31 @@ struct EmojiWell: View {
     @Binding var emoji: String?
     @State private var picking = false
 
+    private var spokenEmoji: String {
+        emoji.flatMap { $0.unicodeScalars.first?.properties.name?.lowercased() } ?? "none"
+    }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+    }
+
     var body: some View {
         Button { picking = true } label: {
             Text(emoji ?? "🔊")
                 .font(.system(size: 36))
                 .frame(width: 64, height: 64)
-                .background(Color("Background"), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color("Outline"), lineWidth: picking ? 3 : 2))
-                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color("Background"), in: shape)
+                .overlay(shape.strokeBorder(Color("Outline"), lineWidth: picking ? 3 : 2))
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .background(EmojiField(picking: $picking) { emoji = $0 }.frame(width: 1, height: 1).opacity(0).accessibilityHidden(true))
-        .accessibilityLabel("Emoji, \(emoji.flatMap { $0.unicodeScalars.first?.properties.name?.lowercased() } ?? "none")")
+        .background {
+            EmojiField(picking: $picking) { emoji = $0 }
+                .frame(width: 1, height: 1)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .accessibilityLabel("Emoji, \(spokenEmoji)")
         .accessibilityHint("Double-tap to choose")
     }
 }
@@ -215,7 +237,11 @@ private struct EmojiField: UIViewRepresentable {
         var parent: EmojiField
         init(_ parent: EmojiField) { self.parent = parent }
 
-        func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        func textField(
+            _ textField: UITextField,
+            shouldChangeCharactersIn _: NSRange,
+            replacementString string: String
+        ) -> Bool {
             if let pick = string.last(where: \.isEmoji) {
                 parent.onPick(String(pick))
                 textField.resignFirstResponder()
@@ -223,7 +249,7 @@ private struct EmojiField: UIViewRepresentable {
             return false
         }
 
-        func textFieldDidEndEditing(_ textField: UITextField) {
+        func textFieldDidEndEditing(_: UITextField) {
             parent.picking = false
         }
     }
@@ -249,6 +275,7 @@ private struct EmojiField: UIViewRepresentable {
 
 private extension Character {
     var isEmoji: Bool {
-        unicodeScalars.contains { $0.properties.isEmojiPresentation } || (unicodeScalars.count > 1 && unicodeScalars.first?.properties.isEmoji == true)
+        unicodeScalars.contains { $0.properties.isEmojiPresentation }
+            || (unicodeScalars.count > 1 && unicodeScalars.first?.properties.isEmoji == true)
     }
 }

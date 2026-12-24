@@ -15,24 +15,27 @@ struct ButtercupApp: App {
 
     init() {
         assert(UIFont(name: "Noteworthy-Bold", size: 18) != nil)
+        #if DEBUG
+            InviteCode.selfCheck()
+        #endif
         let session = SessionStore()
         let calls = CallStore(session: session)
         let stickers = StickerLayer()
         let compositor = stickers.compositor
         #if targetEnvironment(simulator)
-        calls.videoSource = { TestClipCapturer.start($0, compositor: compositor) }
+            calls.videoSource = { TestClipCapturer.start($0, compositor: compositor) }
         #else
-        if ARFaceTrackingConfiguration.isSupported {
-            let tracker = ARKitFaceTracker()
-            calls.videoSource = { capturer in
-                tracker.onFrame = { [weak capturer, weak tracker] buffer, face, time in
-                    let buffer = compositor.render(buffer, face: face, camera: tracker?.camera, orientation: .right, mirrored: true)
-                    capturer?.capture(buffer, timeStampNs: Int64(time * 1_000_000_000))
+            if ARFaceTrackingConfiguration.isSupported {
+                let tracker = ARKitFaceTracker()
+                calls.videoSource = { capturer in
+                    tracker.onFrame = { [weak capturer, weak tracker] buffer, face, time in
+                        let buffer = compositor.render(buffer, face: face, camera: tracker?.camera, orientation: .right, mirrored: true)
+                        capturer?.capture(buffer, timeStampNs: Int64(time * 1_000_000_000))
+                    }
+                    tracker.start()
                 }
-                tracker.start()
+                calls.videoStop = tracker.stop
             }
-            calls.videoStop = tracker.stop
-        }
         #endif
         _session = State(initialValue: session)
         _calls = State(initialValue: calls)
@@ -48,17 +51,25 @@ struct ButtercupApp: App {
         WindowGroup {
             Group {
                 switch session.state {
-                case .loading: ProgressView()
+                case .loading: SplashView()
                 case .offline:
                     ContentUnavailableView {
                         Label("Couldn't connect", systemImage: "wifi.slash")
                     } actions: {
                         Button("Try again") { Task { await session.refresh() } }
                     }
-                case .signedOut: SignInView()
+                case .signedOut: SignedOutView()
                 case .needsName: NameView()
                 case .unpaired: PairView()
                 case .ready: ContentView()
+                }
+            }
+            .overlay {
+                if session.celebration != nil, session.state == .ready, let me = session.me, let partner = session.partner {
+                    PairedView(me: me, partner: partner, tints: session.shownTints(), restored: session.celebration?.restored ?? false) {
+                        session.celebration = nil
+                    }
+                    .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2)), removal: .opacity.animation(.easeInOut(duration: 0.3))))
                 }
             }
             .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)

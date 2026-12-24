@@ -4,7 +4,7 @@ Oct 18, 2026 · @Adam
 
 ## Overview
 
-buttercup is a private iPhone app for Adam and his partner, with 1:1 video calls, Locket-style notes on a widget and a shared reading tracker. Opening it to other people and adding group calls come later, so v1 choices shouldn't block them.
+buttercup is a private iPhone app for Adam and his partner, with 1:1 video calls and Locket-style notes on a widget. Opening it to other people and adding group calls come later, so v1 choices shouldn't block them.
 
 - **Install:** TestFlight or Xcode on a paid Apple Developer account ($99/yr). No App Store review needed for v1.
 - **Stack:** Swift + SwiftUI, LiveKit for calls, Supabase for the backend. iPhone first, Mac later.
@@ -22,12 +22,6 @@ You make a small square note with drawings, a photo, a face cut-out sticker, sha
 
 Full spec: [Notes widget spec](https://claude.ai/code/artifact/0752e2e3-0869-46ea-bd29-f632e6211067)
 
-## Hobby tracker
-
-Started as a shared reading tracker and became a hobby tracker on 2026-10-19 with fixed presets: reading, TV shows and video games. You see each other's current items and progress and whether you each did a hobby today, and log it with one tap from a widget, Siri or a Shortcuts automation.
-
-Full spec: [hobby-tracker-spec.md](hobby-tracker-spec.md)
-
 ## Later and open questions
 
 Going public, group calls and the Mac app all come after the two-person version works.
@@ -36,6 +30,5 @@ Going public, group calls and the Mac app all come after the two-person version 
 - **Group calls:** the same call setup, with more people in a room.
 
 * [x] Which sticker set should come first? Emoji, text and image stickers.
-* [x] Is the Mac Books helper worth building? Kept as a later idea.
 
 All decisions from 2026-10-19 are in [decisions.md](decisions.md).

@@ -5,6 +5,7 @@ struct DialogCard<Content: View>: View {
     var scrimDismisses = true
     var onEscape: (() -> Void)?
     var alignment: Alignment = .center
+    var scrimOpacity: Double?
     @ViewBuilder let content: Content
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -13,7 +14,7 @@ struct DialogCard<Content: View>: View {
         ZStack(alignment: alignment) {
             if isPresented {
                 Color.black
-                    .opacity(colorScheme == .dark ? 0.6 : 0.42)
+                    .opacity(scrimOpacity ?? (colorScheme == .dark ? 0.6 : 0.42))
                     .ignoresSafeArea()
                     .onTapGesture { if scrimDismisses { isPresented = false } }
                     .accessibilityHidden(true)

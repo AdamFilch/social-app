@@ -54,7 +54,12 @@ struct SoundTile: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color(slot ? "TextSecondary" : "Outline"), style: StrokeStyle(lineWidth: 2.5, dash: slot ? [8, 6] : [])))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(
+                    Color(slot ? "TextSecondary" : "Outline"),
+                    style: StrokeStyle(lineWidth: 2.5, dash: slot ? [8, 6] : [])
+                )
+            )
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .animation(.easeOut(duration: 0.15), value: progress == nil)
         }

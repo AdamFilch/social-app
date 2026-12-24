@@ -15,7 +15,7 @@ struct ColourDots<Item: Hashable>: View {
     private var rows: Int {
         switch layout {
         case .row: 1
-        case .grid(let rows): rows
+        case let .grid(rows): rows
         }
     }
 

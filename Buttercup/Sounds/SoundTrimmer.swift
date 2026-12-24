@@ -15,16 +15,16 @@ struct SoundTrimmer: View {
             GeometryReader { proxy in
                 let width = proxy.size.width
                 let inner = width - 20
-                let sx = 10 + inner * fraction(start)
-                let ex = 10 + inner * fraction(end)
+                let startX = 10 + inner * fraction(start)
+                let endX = 10 + inner * fraction(end)
                 ZStack(alignment: .topLeading) {
                     WaveformTrack(levels: levels, mode: .playback(progress: playhead), height: 76)
                         .overlay {
                             ZStack(alignment: .topLeading) {
-                                Color("Background").opacity(0.78).frame(width: sx)
-                                Color("Background").opacity(0.78).frame(width: max(width - ex, 0)).offset(x: ex)
-                                Rectangle().fill(Color("Outline")).frame(width: max(ex - sx, 0), height: 3).offset(x: sx)
-                                Rectangle().fill(Color("Outline")).frame(width: max(ex - sx, 0), height: 3).offset(x: sx, y: 73)
+                                Color("Background").opacity(0.78).frame(width: startX)
+                                Color("Background").opacity(0.78).frame(width: max(width - endX, 0)).offset(x: endX)
+                                edge(width: endX - startX).offset(x: startX)
+                                edge(width: endX - startX).offset(x: startX, y: 73)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -32,15 +32,15 @@ struct SoundTrimmer: View {
                         }
                         .offset(y: 2)
                         .accessibilityHidden(true)
-                    handle(label: "Start", ms: start, x: sx) { x in
-                        start = min(snap(ms(at: x, inner: inner)), (end - 500) / 100 * 100)
+                    handle(label: "Start", value: start, position: startX) { point in
+                        start = clampedStart(milliseconds(at: point, inner: inner))
                     } adjust: { step in
-                        start = min(snap(Double(start + step)), (end - 500) / 100 * 100)
+                        start = clampedStart(Double(start + step))
                     }
-                    handle(label: "End", ms: end, x: ex) { x in
-                        end = max(snap(ms(at: x, inner: inner)), start + 500)
+                    handle(label: "End", value: end, position: endX) { point in
+                        end = clampedEnd(milliseconds(at: point, inner: inner))
                     } adjust: { step in
-                        end = max(snap(Double(end + step)), start + 500)
+                        end = clampedEnd(Double(end + step))
                     }
                 }
             }
@@ -58,22 +58,35 @@ struct SoundTrimmer: View {
         }
     }
 
-    private func handle(label: String, ms: Int, x: CGFloat, drag: @escaping (CGFloat) -> Void, adjust: @escaping (Int) -> Void) -> some View {
+    private func edge(width: CGFloat) -> some View {
+        Rectangle().fill(Color("Outline")).frame(width: max(width, 0), height: 3)
+    }
+
+    private func handle(
+        label: String,
+        value: Int,
+        position: CGFloat,
+        drag: @escaping (CGFloat) -> Void,
+        adjust: @escaping (Int) -> Void
+    ) -> some View {
         RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(Color("Accent"))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color("Outline"), lineWidth: 2.5))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color("Outline"), lineWidth: 2.5)
+            )
             .overlay(Capsule().fill(Color("OnAccent")).frame(width: 3, height: 22))
             .frame(width: 20, height: 80)
             .frame(width: 44, height: 80)
             .contentShape(.rect)
-            .offset(x: x - 22)
+            .offset(x: position - 22)
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named("trimmer"))
                     .onChanged { drag($0.location.x) }
             )
             .accessibilityElement()
             .accessibilityLabel(label)
-            .accessibilityValue(String(format: "%.1f seconds", Double(ms) / 1000))
+            .accessibilityValue(String(format: "%.1f seconds", Double(value) / 1000))
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment: adjust(100)
@@ -83,12 +96,20 @@ struct SoundTrimmer: View {
             }
     }
 
-    private func fraction(_ ms: Int) -> CGFloat {
-        CGFloat(ms) / CGFloat(max(durationMs, 1))
+    private func fraction(_ value: Int) -> CGFloat {
+        CGFloat(value) / CGFloat(max(durationMs, 1))
     }
 
-    private func ms(at x: CGFloat, inner: CGFloat) -> Double {
-        Double((x - 10) / max(inner, 1)) * Double(durationMs)
+    private func milliseconds(at point: CGFloat, inner: CGFloat) -> Double {
+        Double((point - 10) / max(inner, 1)) * Double(durationMs)
+    }
+
+    private func clampedStart(_ raw: Double) -> Int {
+        max(min(snap(raw), (end - 500) / 100 * 100), 0)
+    }
+
+    private func clampedEnd(_ raw: Double) -> Int {
+        min(max(snap(raw), start + 500), durationMs)
     }
 
     private func snap(_ raw: Double) -> Int {
@@ -96,23 +117,28 @@ struct SoundTrimmer: View {
         return min(max(Int((raw / 100).rounded()) * 100, 0), durationMs)
     }
 
-    private func seconds(_ ms: Int) -> String {
-        String(format: "%.1f s", Double(ms) / 1000)
+    private func seconds(_ value: Int) -> String {
+        String(format: "%.1f s", Double(value) / 1000)
     }
 }
 
 func waveformLevels(of url: URL) -> [Float] {
     guard let file = try? AVAudioFile(forReading: url),
-          let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+          let buffer = AVAudioPCMBuffer(
+              pcmFormat: file.processingFormat,
+              frameCapacity: AVAudioFrameCount(file.length)
+          ),
           (try? file.read(into: buffer)) != nil,
           let samples = buffer.floatChannelData?[0] else { return [] }
     let frames = Int(buffer.frameLength)
     let bucket = max(Int(file.processingFormat.sampleRate * 0.05), 1)
-    return stride(from: 0, to: frames, by: bucket).map { i in
-        let n = min(bucket, frames - i)
+    return stride(from: 0, to: frames, by: bucket).map { offset in
+        let count = min(bucket, frames - offset)
         var sum: Float = 0
-        for j in i..<(i + n) { sum += samples[j] * samples[j] }
-        let db = 20 * log10(max((sum / Float(n)).squareRoot(), 1e-6))
-        return (max(db, -50) + 50) / 50
+        for index in offset ..< (offset + count) {
+            sum += samples[index] * samples[index]
+        }
+        let decibels = 20 * log10(max((sum / Float(count)).squareRoot(), 1e-6))
+        return (max(decibels, -50) + 50) / 50
     }
 }

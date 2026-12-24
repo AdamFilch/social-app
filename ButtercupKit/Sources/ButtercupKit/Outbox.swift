@@ -5,7 +5,7 @@ import SwiftData
 
 @Model
 public final class OutboxAction {
-    public enum Kind: String, Codable {
+    public enum Kind: String, Codable, Sendable {
         case sendNote, uploadSound, updateSound, deleteSound, reorderSounds
 
         var isSound: Bool { self != .sendNote }
@@ -48,9 +48,19 @@ public final class OutboxAction {
     public struct ReorderSounds: Codable {
         public let ids: [UUID]
 
+        public init(ids: [UUID]) {
+            self.ids = ids
+        }
+
         public func apply(to current: [UUID]) -> [UUID] {
-            let rank = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-            return current.filter { rank[$0] == nil } + current.filter { rank[$0] != nil }.sorted { rank[$0]! < rank[$1]! }
+            var unranked = Set(current)
+            let ranked = ids.filter { unranked.remove($0) != nil }
+            return current.filter(unranked.contains) + ranked
+        }
+
+        public func apply(to sounds: [SoundRecord]) -> [SoundRecord] {
+            let byID = Dictionary(sounds.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            return apply(to: sounds.map(\.id)).compactMap { byID[$0] }
         }
     }
 
@@ -69,14 +79,13 @@ public final class OutboxAction {
     }
 }
 
-private struct SoundRow: Encodable {
-    let id: String
-    let sender_id: String
-    let title: String
-    let audio_path: String
-    let duration_ms: Int
-    let trim_start_ms = 0
-    let trim_end_ms: Int
+struct OtherSender: Error {}
+struct BadPayload: Error {}
+
+private extension StorageError {
+    var isDuplicate: Bool {
+        statusCode == "409" || error == "Duplicate" || message.localizedCaseInsensitiveContains("already exists")
+    }
 }
 
 @MainActor
@@ -86,6 +95,7 @@ public final class Outbox {
 
     public var isOnline: Bool { monitor.currentPath.status == .satisfied }
     public var onOnline: (() -> Void)?
+    var onDropped: ((UUID, OutboxAction.Kind) -> Void)?
 
     let container: ModelContainer
     var context: ModelContext { container.mainContext }
@@ -124,13 +134,17 @@ public final class Outbox {
             let actions = (try? context.fetch(FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
             var soundsBlocked = false
             for action in actions {
-                if action.kind.isSound && soundsBlocked { continue }
+                if action.kind.isSound, soundsBlocked { continue }
                 action.attempts += 1
                 do {
                     try await perform(action)
                     context.delete(action)
                 } catch {
-                    if action.kind.isSound { soundsBlocked = true }
+                    switch Self.failure(of: action.kind, error) {
+                    case .drop: drop(action)
+                    case .hold: soundsBlocked = true
+                    case .skip: break
+                    }
                 }
                 try? context.save()
             }
@@ -138,51 +152,94 @@ public final class Outbox {
         flushing = false
     }
 
+    enum Failure { case drop, hold, skip }
+
+    static func failure(of kind: OutboxAction.Kind, _ error: Error) -> Failure {
+        guard kind.isSound, !(error is OtherSender) else { return .skip }
+        return isPermanent(error) ? .drop : .hold
+    }
+
+    static func isPermanent(_ error: Error) -> Bool {
+        switch error {
+        case let error as PostgrestError: ["23502", "23503", "23514", "42501"].contains(error.code)
+        case let error as StorageError: error.message.localizedCaseInsensitiveContains("row-level security")
+        case let error as CocoaError: error.code == .fileReadNoSuchFile
+        case is BadPayload: true
+        default: false
+        }
+    }
+
+    private func drop(_ action: OutboxAction) {
+        let (id, kind) = (action.id, action.kind)
+        context.delete(action)
+        onDropped?(id, kind)
+    }
+
+    private func payload<T: Decodable>(of action: OutboxAction) throws -> T {
+        do {
+            return try JSONDecoder().decode(T.self, from: action.payload)
+        } catch {
+            throw BadPayload()
+        }
+    }
+
     private func perform(_ action: OutboxAction) async throws {
         switch action.kind {
         case .sendNote:
-            let note = try JSONDecoder().decode(OutboxAction.SendNote.self, from: action.payload)
+            let note: OutboxAction.SendNote = try payload(of: action)
             let sender = try await client.auth.session.user.id
             let path = "\(sender.uuidString.lowercased())/\(note.noteId.uuidString.lowercased()).heic"
             let data = try Data(contentsOf: Self.directory.appending(path: note.imagePath))
             do {
                 try await client.storage.from("notes").upload(path, data: data, options: FileOptions(contentType: "image/heic", upsert: false))
-            } catch let error as StorageError where error.statusCode == "409" || error.error == "Duplicate" || error.message.localizedCaseInsensitiveContains("already exists") {}
+            } catch let error as StorageError where error.isDuplicate {}
             do {
                 try await client.from("notes").insert(["id": note.noteId.uuidString, "sender_id": sender.uuidString, "image_path": path]).execute()
             } catch let error as PostgrestError where error.code == "23505" {}
         case .uploadSound:
-            let sound = try JSONDecoder().decode(OutboxAction.UploadSound.self, from: action.payload)
-            let id = sound.soundId.uuidString.lowercased()
-            let path = "\(sound.senderId.uuidString.lowercased())/\(id).m4a"
-            let data = try Data(contentsOf: Self.directory.appending(path: sound.filePath))
-            do {
-                try await client.storage.from("sounds").upload(path, data: data, options: FileOptions(contentType: "audio/mp4", upsert: false))
-            } catch let error as StorageError where error.statusCode == "409" || error.error == "Duplicate" || error.message.localizedCaseInsensitiveContains("already exists") {}
-            do {
-                try await client.from("sounds").insert(SoundRow(id: id, sender_id: sound.senderId.uuidString.lowercased(), title: sound.title, audio_path: path, duration_ms: sound.durationMs, trim_end_ms: sound.durationMs)).execute()
-            } catch let error as PostgrestError where error.code == "23505" {}
+            try await upload(payload(of: action))
         case .updateSound:
-            let edit = try JSONDecoder().decode(OutboxAction.UpdateSound.self, from: action.payload)
+            let edit: OutboxAction.UpdateSound = try payload(of: action)
             let values: [String: AnyJSON] = [
                 "title": .string(edit.title),
                 "emoji": edit.emoji.map(AnyJSON.string) ?? .null,
                 "trim_start_ms": .integer(edit.trimStartMs),
-                "trim_end_ms": .integer(edit.trimEndMs)
+                "trim_end_ms": .integer(edit.trimEndMs),
             ]
-            do {
-                try await client.from("sounds").update(values).eq("id", value: edit.soundId.uuidString.lowercased()).execute()
-            } catch let error as PostgrestError where error.code == "23514" {}
+            let id = edit.soundId.uuidString.lowercased()
+            try await client.from("sounds").update(values).eq("id", value: id).execute()
         case .deleteSound:
-            let sound = try JSONDecoder().decode(OutboxAction.DeleteSound.self, from: action.payload)
+            let sound: OutboxAction.DeleteSound = try payload(of: action)
             try await client.from("sounds").delete().eq("id", value: sound.soundId.uuidString.lowercased()).execute()
             _ = try await client.storage.from("sounds").remove(paths: [sound.audioPath])
         case .reorderSounds:
-            let reorder = try JSONDecoder().decode(OutboxAction.ReorderSounds.self, from: action.payload)
+            let reorder: OutboxAction.ReorderSounds = try payload(of: action)
             struct Row: Decodable { let id: UUID }
             let current: [Row] = try await client.from("sounds").select("id").order("position").execute().value
             let ids = reorder.apply(to: current.map(\.id)).map { $0.uuidString.lowercased() }
             try await client.rpc("reorder_sounds", params: ["ordered_ids": ids]).execute()
         }
+    }
+
+    private func upload(_ sound: OutboxAction.UploadSound) async throws {
+        guard try await client.auth.session.user.id == sound.senderId else { throw OtherSender() }
+        let id = sound.soundId.uuidString.lowercased()
+        let path = "\(sound.senderId.uuidString.lowercased())/\(id).m4a"
+        let data = try Data(contentsOf: Self.directory.appending(path: sound.filePath))
+        do {
+            let options = FileOptions(contentType: "audio/mp4", upsert: false)
+            try await client.storage.from("sounds").upload(path, data: data, options: options)
+        } catch let error as StorageError where error.isDuplicate {}
+        let row: [String: AnyJSON] = [
+            "id": .string(id),
+            "sender_id": .string(sound.senderId.uuidString.lowercased()),
+            "title": .string(sound.title),
+            "audio_path": .string(path),
+            "duration_ms": .integer(sound.durationMs),
+            "trim_end_ms": .integer(sound.durationMs),
+        ]
+        do {
+            try await client.from("sounds").insert(row).execute()
+        } catch let error as PostgrestError where error.code == "23505" {}
     }
 }
