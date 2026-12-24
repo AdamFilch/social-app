@@ -72,12 +72,13 @@ public final class SessionStore {
     public var linkWhilePaired = false
     public private(set) var endedPartner: Profile?
     public private(set) var endedTint: String?
-    public var onPairEnded: (() async -> Void)?
+    public var onPairEnded: (@MainActor () -> Void)?
     public private(set) var previewing = false
     public private(set) var accepting = false
     private var restoredHint: Bool?
     private var unpairedSince = Date()
     private var leftOnPurpose = false
+    private var epoch = 0
     private var pendingInviteCode: String? {
         get { UserDefaults.standard.string(forKey: "pendingInviteCode") }
         set {
@@ -85,22 +86,29 @@ public final class SessionStore {
         }
     }
 
-    public init() {
+    public convenience init() {
         let info = Bundle.main.infoDictionary ?? [:]
-        client = SupabaseClient(
+        self.init(client: SupabaseClient(
             supabaseURL: URL(string: info["SUPABASE_URL"] as? String ?? "")!,
             supabaseKey: info["SUPABASE_ANON_KEY"] as? String ?? ""
-        )
+        ))
+    }
+
+    public init(client: SupabaseClient) {
+        self.client = client
         if client.auth.currentSession != nil { loadCache() }
     }
 
     public func refresh() async {
         let was = state
+        let started = epoch
         let user: User
         do {
             user = try await client.auth.session.user
         } catch {
+            guard started == epoch else { return }
             if client.auth.currentSession != nil { return restore() }
+            epoch += 1
             me = nil
             partner = nil
             pairedAt = nil
@@ -108,20 +116,24 @@ public final class SessionStore {
             endedTint = nil
             Self.defaults?.removeObject(forKey: Self.savedKey)
             state = .signedOut
-            if was != .signedOut { await onPairEnded?() }
+            if was != .signedOut { onPairEnded?() }
             return
         }
-        guard let profiles: [Profile] = try? await client.from("profiles").select().execute().value else { return restore() }
+        let fetched: [Profile]? = try? await client.from("profiles").select().execute().value
+        guard started == epoch else { return }
+        guard let profiles = fetched else { return restore() }
+        let pairs: [[String: Date]]? = try? await client.from("pairs").select("created_at").is("ended_at", value: nil).execute().value
+        guard started == epoch else { return }
         let previousPartner = partner
         let previousTint = shownTints().partner
         me = profiles.first { $0.id == user.id }
         partner = profiles.first { $0.id != user.id }
-        let pairs: [[String: Date]]? = try? await client.from("pairs").select("created_at").is("ended_at", value: nil).execute().value
         pairedAt = pairs?.first?["created_at"]
         if previousPartner != nil, partner == nil {
+            epoch += 1
             endedPartner = Self.ended(previous: previousPartner, current: partner, leftOnPurpose: leftOnPurpose)
             if endedPartner != nil { endedTint = previousTint }
-            await onPairEnded?()
+            onPairEnded?()
         }
         if partner != nil {
             endedPartner = nil
@@ -202,13 +214,16 @@ public final class SessionStore {
         }
         previewing = true
         defer { previewing = false }
+        let started = epoch
         let reply: PairingReply
         do {
             reply = try await client.rpc("invite_preview", params: ["p_code": code]).execute().value
         } catch {
+            guard started == epoch else { return nil }
             inviteError = "Couldn't check that code. Check your connection and try again"
             return nil
         }
+        guard started == epoch else { return nil }
         if let error = reply.error {
             await fail(error)
             return nil
@@ -234,14 +249,17 @@ public final class SessionStore {
         inviteError = nil
         accepting = true
         defer { accepting = false }
+        let started = epoch
         let reply: PairingReply
         do {
             reply = try await client.rpc("accept_invite", params: ["p_code": code]).execute().value
         } catch {
+            guard started == epoch else { return }
             pendingPreview = nil
             inviteError = "Couldn't check that code. Check your connection and try again"
             return
         }
+        guard started == epoch else { return }
         pendingPreview = nil
         if let error = reply.error {
             await fail(error)
@@ -252,18 +270,10 @@ public final class SessionStore {
         restoredHint = nil
     }
 
-    public func shownTints() -> (me: String?, partner: String?) {
-        guard let me, let partner else { return (me?.avatarTint, partner?.avatarTint) }
-        func shown(_ one: Profile, _ other: Profile) -> String? {
-            guard one.avatarTint == other.avatarTint, one.createdAt > other.createdAt else { return one.avatarTint }
-            return Self.tints.first { $0 != other.avatarTint }
-        }
-        return (shown(me, partner), shown(partner, me))
-    }
-
     private func fail(_ error: String) async {
         if error == "already_paired" {
             await refresh()
+            if state == .signedOut { return }
             if state == .ready { return }
         }
         inviteError = switch error {
@@ -277,32 +287,8 @@ public final class SessionStore {
         }
     }
 
-    public func leavePair() async throws {
-        leftOnPurpose = true
-        do {
-            try await client.rpc("leave_pair").execute()
-        } catch {
-            let paired = await isPaired()
-            leftOnPurpose = Self.keepsLeaveIntent(paired: paired)
-            if paired != false { throw error }
-        }
-        partner = nil
-        pairedAt = nil
-        save()
-        unpairedSince = .now
-        state = .unpaired
-        await onPairEnded?()
-        await refresh()
-        leftOnPurpose = false
-    }
-
-    public func dismissEnded() {
-        endedPartner = nil
-        endedTint = nil
-        save()
-    }
-
     public func signOut() async {
+        epoch += 1
         endedPartner = nil
         endedTint = nil
         pendingInviteCode = nil
@@ -328,8 +314,40 @@ extension SessionStore {
         current == nil && !leftOnPurpose ? previous : nil
     }
 
-    nonisolated static func keepsLeaveIntent(paired: Bool?) -> Bool {
-        paired != true
+    public func shownTints() -> (me: String?, partner: String?) {
+        guard let me, let partner else { return (me?.avatarTint, partner?.avatarTint) }
+        func shown(_ one: Profile, _ other: Profile) -> String? {
+            guard one.avatarTint == other.avatarTint, one.createdAt > other.createdAt else { return one.avatarTint }
+            return Self.tints.first { $0 != other.avatarTint }
+        }
+        return (shown(me, partner), shown(partner, me))
+    }
+
+    public func leavePair() async throws {
+        leftOnPurpose = true
+        do {
+            try await client.rpc("leave_pair").execute()
+        } catch {
+            let paired = await isPaired()
+            leftOnPurpose = paired != true
+            if paired != false { throw error }
+        }
+        guard client.auth.currentSession != nil else { return }
+        epoch += 1
+        partner = nil
+        pairedAt = nil
+        save()
+        unpairedSince = .now
+        state = .unpaired
+        onPairEnded?()
+        await refresh()
+        leftOnPurpose = false
+    }
+
+    public func dismissEnded() {
+        endedPartner = nil
+        endedTint = nil
+        save()
     }
 
     private struct Saved: Codable {
