@@ -36,10 +36,11 @@ extension SignedInTests {
 
         let answering = Task { await store.answer(id: callB) }
         await until { store.call?.id == callB }
+        await starting.value
 
         #expect(store.call?.id == callB)
+        #expect(store.phase == .connecting)
         #expect(Server.sent("POST end-call").isEmpty)
-        starting.cancel()
         answering.cancel()
     }
 

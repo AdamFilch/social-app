@@ -19,6 +19,22 @@ private struct MemoryStorage: AuthLocalStorage {
     func remove(key: String) throws { box.values[key] = nil }
 }
 
+private let silentPort: UInt16 = {
+    let listener = socket(AF_INET, SOCK_STREAM, 0)
+    var address = sockaddr_in()
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_addr.s_addr = inet_addr("127.0.0.1")
+    var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+    withUnsafeMutablePointer(to: &address) { pointer in
+        pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { generic in
+            _ = bind(listener, generic, size)
+            _ = listen(listener, 64)
+            _ = getsockname(listener, generic, &size)
+        }
+    }
+    return UInt16(bigEndian: address.sin_port)
+}()
+
 class Server: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var requests: [String] = []
     nonisolated(unsafe) static var user = firstUser
@@ -64,7 +80,7 @@ class Server: URLProtocol, @unchecked Sendable {
         let user = #"{"id":"\#(Self.user)","aud":"authenticated","app_metadata":{},"user_metadata":{},"#
             + #""created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}"#
         let id = body.lowercased().contains(callB.uuidString.lowercased()) ? callB : callA
-        let room = #""token":"t","livekit_url":"ws://10.255.255.1:1""#
+        let room = #""token":"t","livekit_url":"ws://127.0.0.1:\#(silentPort)""#
         return switch path {
         case "token":
             #"{"access_token":"a","token_type":"bearer","expires_in":3600,"refresh_token":"r","#
@@ -117,7 +133,7 @@ struct SignedInTests {
     }
 
     func until(_ condition: () -> Bool) async {
-        let end = ContinuousClock.now + .seconds(3)
+        let end = ContinuousClock.now + .seconds(5)
         while !condition(), ContinuousClock.now < end {
             try? await Task.sleep(for: .milliseconds(10))
         }
