@@ -188,4 +188,4 @@ Open question (D45): `supabase-swift`'s default `KeychainLocalStorage` already s
 ### Needs attention
 - Nothing for AC9 beyond what the table says; D44 now keeps the in-app sheet on simulator builds.
 - Run AC1-AC8 and AC10 on two iPhones after the Apple account, `Buttercup-Release.entitlements` merge and hosted deploy (open-items row 13). Debug entitlements have no `aps-environment` because a Personal Team can't sign it.
-- On devices, also check: a late or repeated push for an ended call does not ring again, signing out stops the ringing, and a sound playing or a recording open when a call is answered does not silence the call.
+- On devices, also check: a late or repeated push for an ended call does not ring again, signing out stops the ringing, and a sound playing or a recording open when a call is answered does not silence the call. The other device-only checks are in open-items row 40.
