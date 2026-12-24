@@ -4,6 +4,7 @@ import SwiftUI
 struct SoundsTab: View {
     @Environment(SessionStore.self) private var session
     @Environment(SoundsStore.self) private var store
+    @Environment(CallStore.self) private var calls
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     let soundsChanged: Int
@@ -65,6 +66,8 @@ struct SoundsTab: View {
         .onChange(of: store.all) { _, rows in if let rows { show(rows) } }
         .onChange(of: soundsChanged) { refresh += 1 }
         .onChange(of: recordOpen) { _, open in if open { player.stop() } }
+        .onChange(of: editing) { _, sound in if sound != nil { player.stop() } }
+        .onChange(of: calls.phase) { _, phase in if phase == .incoming { editing = nil } }
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh += 1 } }
     }
 
@@ -147,8 +150,6 @@ struct SoundsTab: View {
         var rows = incoming
         if dragLive, let local = sounds?.map(\.id) {
             rows = OutboxAction.ReorderSounds.apply(local, to: rows)
-        } else {
-            dragging = nil
         }
         if let id = player.playingID ?? player.loadingID, !rows.contains(where: { $0.id == id }) { player.stop() }
         if let editing, !rows.contains(where: { $0.id == editing.id }) { self.editing = nil }
