@@ -70,6 +70,9 @@ public final class SessionStore {
     public var prefill: String?
     public var celebration: PairCelebration?
     public var linkWhilePaired = false
+    @ObservationIgnored var beforeSignOut: [@MainActor () async -> Void] = []
+    @ObservationIgnored var onSessionEnd: [@MainActor () -> Void] = []
+    public private(set) var signingOut = false
     public private(set) var previewing = false
     public private(set) var accepting = false
     private var restoredHint: Bool?
@@ -81,14 +84,20 @@ public final class SessionStore {
         }
     }
 
-    public init() {
+    public convenience init() {
         let info = Bundle.main.infoDictionary ?? [:]
-        client = SupabaseClient(
+        self.init(client: SupabaseClient(
             supabaseURL: URL(string: info["SUPABASE_URL"] as? String ?? "")!,
             supabaseKey: info["SUPABASE_ANON_KEY"] as? String ?? ""
-        )
+        ))
+    }
+
+    public init(client: SupabaseClient) {
+        self.client = client
         if client.auth.currentSession != nil { loadCache() }
     }
+
+    public var isSignedIn: Bool { client.auth.currentSession != nil }
 
     public func refresh() async {
         let was = state
@@ -102,6 +111,7 @@ public final class SessionStore {
             pairedAt = nil
             Self.defaults?.removeObject(forKey: Self.savedKey)
             state = .signedOut
+            onSessionEnd.forEach { $0() }
             return
         }
         guard let profiles: [Profile] = try? await client.from("profiles").select().execute().value else { return restore() }
@@ -255,12 +265,19 @@ public final class SessionStore {
     }
 
     public func signOut() async {
+        guard !signingOut else { return }
+        signingOut = true
+        defer { signingOut = false }
         pendingInviteCode = nil
         pendingPreview = nil
         celebration = nil
         inviteError = nil
         prefill = nil
-        try? await client.auth.signOut()
+        for step in beforeSignOut {
+            await step()
+        }
+        let client = client
+        await giveUp(after: .seconds(5)) { try? await client.auth.signOut() }
         await refresh()
     }
 

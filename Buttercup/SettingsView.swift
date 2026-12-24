@@ -26,7 +26,16 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+                    Button(role: .destructive) {
+                        Task { await session.signOut() }
+                    } label: {
+                        HStack {
+                            Text("Sign out")
+                            Spacer()
+                            if session.signingOut { ProgressView() }
+                        }
+                    }
+                    .disabled(session.signingOut)
                 }
             }
             .navigationTitle("Settings")
