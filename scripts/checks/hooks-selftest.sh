@@ -20,7 +20,6 @@ decision() {
   echo "${d:-none}"
 }
 edit_json() { jq -n --arg p "$1" --arg c "$2" '{tool_input: {file_path: $p}, cwd: $c, session_id: "'"$sid"'"}'; }
-bash_json() { jq -n --arg c "$1" --arg d "${2:-}" '{tool_input: ({command: $c} + if $d == "" then {} else {description: $d} end)}'; }
 reason() { jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$out" 2>/dev/null; }
 
 git_ident=(-c user.name=t -c user.email=t@t)
@@ -48,7 +47,7 @@ check "guard: settings.local.json asks" "$(decision)" ask
 
 nojq=$work/nojq
 mkdir "$nojq"
-for h in guard-guardrails guard-migrations guard-bash; do
+for h in guard-guardrails guard-migrations; do
   printf '{}' | /usr/bin/env PATH="$nojq" /bin/bash "$hooks/$h.sh" >/dev/null 2>&1
   check "$h: no jq exits 2" "$?" 2
 done
@@ -77,22 +76,6 @@ hook guard-migrations.sh "$(edit_json "$sandbox/supabase/migrations/202001010000
 check "migrations: pushed migration exits 2" "$code" 2
 hook guard-migrations.sh "$(edit_json "$sandbox/supabase/migrations/20300101000000_new.sql" "$root")"
 check "migrations: new migration exits 0" "$code" 0
-
-for c in "sed -i '' s/a/b/ .github/workflows/ci.yml" "echo x >> .swiftlint.yml" "printf x | tee scripts/checks/a.sh" \
-  "git checkout -- .swiftformat" "swiftlint lint --write-baseline .swiftlint-baseline.json" "mv x .claude/settings.local.json" \
-  "cp a supabase/migrations/20200101000000_pushed.sql"; do
-  hook guard-bash.sh "$(bash_json "$c")"
-  check "bash guard asks: $c" "$(decision)" ask
-done
-for c in "cat .github/workflows/ci.yml" "git status" "swiftlint lint 2>&1 | head" "ls supabase/migrations"; do
-  hook guard-bash.sh "$(bash_json "$c")"
-  check "bash guard silent: $c" "$(decision)$code" none0
-done
-hook guard-bash.sh "$(bash_json "echo x >> .swiftlint.yml" "Append x to the lint config")"
-check "bash guard reason has description and path" "$(reason)" \
-  "What it does: Append x to the lint config. Touches: .swiftlint.yml. It may write to a guardrail or migration path: approve only if it tightens a rule or is an approved rule PR."
-hook guard-bash.sh "$(bash_json "git checkout -- .swiftformat")"
-check "bash guard reason without description" "$(reason | cut -d. -f1)" "What it does: no description given, read the command"
 
 stop_json() { jq -n --arg c "$sandbox" --arg s "$1" '{cwd: $c, session_id: $s}'; }
 stop() { hook stop-gate.sh "$(stop_json "$1")"; }

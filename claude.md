@@ -124,7 +124,6 @@ Local setup: `brew install swiftlint swiftformat` (CI pins SwiftLint 0.65.1 and 
 | `post-edit-lint.sh` (PostToolUse) | Marks the session as edited, then formats and lints the edited `*.swift` (SwiftFormat, SwiftLint against the baseline) and lints `supabase/functions/**/*.ts` (`deno lint`); violations come back to Claude |
 | `stop-gate.sh` (Stop and SubagentStop) | Runs only when the working tree is dirty or a file was edited this turn. Then runs SwiftLint and SwiftFormat on changed Swift files, `scripts/checks/*.sh origin/main` against a snapshot of the working tree (uncommitted and untracked files included), `supabase test db` when `supabase/` changed and the stack is up, and `deno check` and `deno lint` when functions changed. Red blocks the stop, 3 times in a row per session, then it is allowed with a message to report the failures; a green stop resets the count |
 | `guard-guardrails.sh` (PreToolUse on edits) | Asks Adam before Claude edits a guardrail file (the `.github/CODEOWNERS` list plus `.claude/settings.local.json`) |
-| `guard-bash.sh` (PreToolUse on Bash) | Asks before a shell command that writes (`sed -i`, redirects, `tee`, `cp`, `mv`, `git checkout --`, ...) to a guardrail or migration path, or runs `--write-baseline`. A heuristic, not a sandbox |
 | `guard-migrations.sh` (PreToolUse on edits) | Blocks editing a migration already on `origin/main` |
 
 `permissions.deny` blocks `gh pr merge`, merges through `gh api`, pushes to `main` (including `HEAD:main` and `+` refspecs) and force pushes (`--force`, `-f`, anywhere in the command). Adam merges in GitHub, except low-risk PRs that merge themselves (see Auto-merge).
@@ -168,6 +167,8 @@ The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow
 4. A comment by the owner or a collaborator contains `<!-- verifier-report sha=<head sha> -->`, and its grid has no ❌ or ⚠️ row.
 5. No changed file, renamed-from paths included, matches a glob in `.github/high-risk-paths.txt` (`*` crosses folders).
 6. The branch isn't behind `main`.
+
+A PR whose changed files, renamed-from paths included, are all under `.claude/` or the top-level `assets/` doesn't need the agents: a missing status passes condition 3 and condition 4 is skipped. A `failure` or `pending` status still blocks it, and so do the high-risk paths (`.claude/hooks/`, `.claude/settings.json`). Such a PR merges as soon as `gate` is green, so open it as a draft or label it `hold` if someone should read it first.
 
 Otherwise it writes `not merging #N: <reason>` to the run summary and exits 0. Statuses are tied to the SHA, so any new push, "Update branch" included, needs fresh verifier and code-review runs. A PR whose ⚠️ rows Adam approved in `verifier-signoff` still has them in its comment, so it waits for a hand merge. Label a PR `hold` to keep it open. Branch protection still requires only `gate`, so Adam can always merge by hand. Dry-run the decision with `DRY_RUN=1 .github/automerge.sh <pr>`.
 

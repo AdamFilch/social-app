@@ -45,7 +45,7 @@ struct ButtercupApp: App {
         outbox.onOnline = { Task { await session.refresh() } }
         outbox.onNotPaired = { Task { await session.refresh() } }
         let notes = NotesStore(outbox: outbox)
-        let sounds = SoundsStore(client: session.client)
+        let sounds = SoundsStore(client: session.client, outbox: outbox)
         session.onPairEnded = {
             calls.reset()
             notes.reset()
