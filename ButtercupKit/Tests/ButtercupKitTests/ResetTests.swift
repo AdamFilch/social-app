@@ -4,16 +4,13 @@ import Supabase
 import SwiftData
 import Testing
 
-@MainActor
-struct ResetTests {
-    private let client = SupabaseClient(supabaseURL: URL(string: "http://127.0.0.1:54321")!, supabaseKey: "key")
-
-    @Test func outboxResetClearsQueueAndNotes() throws {
+extension SignedInTests {
+    @Test func outboxResetClearsQueueAndNotes() async throws {
         let container = try ModelContainer(
             for: OutboxAction.self, Note.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
-        let outbox = Outbox(client: client, container: container)
+        let outbox = try await Outbox(client: signedIn().client, container: container)
         let id = UUID()
         outbox.context.insert(OutboxAction(sendNote: .init(noteId: id, imagePath: "notes/\(id).heic")))
         outbox.context.insert(Note(id: id, imagePath: "notes/\(id).heic"))
@@ -23,13 +20,27 @@ struct ResetTests {
         #expect(try outbox.context.fetchCount(FetchDescriptor<Note>()) == 0)
     }
 
-    @Test func soundsResetClearsCacheAndDirectory() throws {
-        let sounds = SoundsStore(client: client)
-        try FileManager.default.createDirectory(at: SoundsStore.directory, withIntermediateDirectories: true)
-        try Data("x".utf8).write(to: SoundsStore.directory.appending(path: "a.m4a"))
+    @Test func soundsResetClearsCacheQueueAndRecording() async throws {
+        let session = try await signedIn()
+        let app = try stores(session)
+        let (notes, sounds) = (app.notes, app.sounds)
+        Server.failing = ["/storage/v1/object/sounds": 500]
+        let draft = SoundsStore.recordings.appending(path: "draft.m4a")
+        try FileManager.default.createDirectory(at: SoundsStore.recordings, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: draft)
+        try sounds.save(fileURL: draft, title: "Meow", durationMs: 1000)
+        _ = try await sounds.sounds()
+        sounds.uploadFailed = true
+
+        notes.reset()
         sounds.reset()
+
         #expect(sounds.cached == nil)
+        #expect(sounds.pending.isEmpty)
+        #expect(sounds.all == nil)
+        #expect(!sounds.uploadFailed)
         #expect(!FileManager.default.fileExists(atPath: SoundsStore.directory.path()))
+        #expect(!FileManager.default.fileExists(atPath: SoundsStore.recordings.path()))
     }
 
     @Test func endedShownOnlyToThePartnerWhoWasLeft() throws {
@@ -42,11 +53,5 @@ struct ResetTests {
         #expect(SessionStore.ended(previous: sam, current: nil, leftOnPurpose: true) == nil)
         #expect(SessionStore.ended(previous: sam, current: sam, leftOnPurpose: false) == nil)
         #expect(SessionStore.ended(previous: nil, current: nil, leftOnPurpose: false) == nil)
-    }
-
-    @Test func failedLeaveKeepsIntentUntilServerConfirmsStillPaired() {
-        #expect(SessionStore.keepsLeaveIntent(paired: nil))
-        #expect(SessionStore.keepsLeaveIntent(paired: false))
-        #expect(!SessionStore.keepsLeaveIntent(paired: true))
     }
 }
