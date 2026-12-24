@@ -15,6 +15,7 @@ public struct SoundRecord: Codable, Sendable, Identifiable, Equatable {
     public let position: Int
 
     public static let titleLimit = 30
+    static let minimumDurationMs = 100
 
     public static func titleLength(_ title: String) -> Int {
         title.unicodeScalars.count
@@ -65,10 +66,11 @@ public final class SoundsStore {
     public static let directory = Outbox.directory.appending(path: "Sounds")
     private static let listURL = directory.appending(path: "list.json")
 
-    public enum SaveError: Error { case signedOut }
+    public enum SaveError: Error { case signedOut, noAudio }
 
     public private(set) var cached: [SoundRecord]?
     public private(set) var pending: [SoundRecord] = []
+    public var uploadFailed = false
     private let client: SupabaseClient
     private let outbox: Outbox
 
@@ -92,7 +94,10 @@ public final class SoundsStore {
             .compactMap { try? JSONDecoder().decode(OutboxAction.UploadSound.self, from: $0.payload) }
             .map(Self.record)
         cached = (try? Data(contentsOf: Self.listURL)).flatMap { try? JSONDecoder().decode([SoundRecord].self, from: $0) }
-        outbox.onDropped = { [weak self] id in self?.pending.removeAll { $0.id == id } }
+        outbox.onDropped = { [weak self] id in
+            self?.pending.removeAll { $0.id == id }
+            self?.uploadFailed = true
+        }
     }
 
     private static func record(_ sound: OutboxAction.UploadSound) -> SoundRecord {
@@ -105,7 +110,12 @@ public final class SoundsStore {
         )
     }
 
+    static func checkAudio(durationMs: Int) throws {
+        guard durationMs >= SoundRecord.minimumDurationMs else { throw SaveError.noAudio }
+    }
+
     public func save(fileURL: URL, title: String, durationMs: Int) throws {
+        try Self.checkAudio(durationMs: durationMs)
         guard let sender = client.auth.currentUser?.id else { throw SaveError.signedOut }
         let id = UUID()
         let upload = OutboxAction.UploadSound(
@@ -113,7 +123,7 @@ public final class SoundsStore {
             senderId: sender,
             filePath: "Sounds/\(id.uuidString.lowercased()).m4a",
             title: SoundRecord.limitedTitle(title.trimmingCharacters(in: .whitespacesAndNewlines)),
-            durationMs: min(max(durationMs, 1), 10000)
+            durationMs: min(durationMs, 10000)
         )
         let record = Self.record(upload)
         try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)

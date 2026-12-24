@@ -19,7 +19,7 @@ struct RecordFlow: View {
     @AccessibilityFocusState private var stopFocused: Bool
     @AccessibilityFocusState private var confirmFocused: Bool
 
-    private enum Phase { case preparing, recording, naming, denied }
+    private enum Phase { case preparing, recording, naming, denied, failed }
 
     private var canSave: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -34,7 +34,7 @@ struct RecordFlow: View {
                 card.modifier(ScrollsWhenTall())
             }
             .accessibilityHidden(confirming)
-            if confirming { confirmCard }
+            if confirming { confirmCard.transition(.opacity) }
         }
         .animation(.easeOut(duration: 0.15), value: phase)
         .animation(.easeOut(duration: 0.15), value: confirming)
@@ -69,6 +69,7 @@ private extension RecordFlow {
         case .recording: recordingContent.transition(.opacity)
         case .naming: namingContent.transition(.opacity)
         case .denied: deniedContent.transition(.opacity)
+        case .failed: closeHeader("Couldn't start recording").transition(.opacity)
         default: EmptyView()
         }
     }
@@ -200,17 +201,21 @@ private extension RecordFlow {
         Text("Like Miso's meow").foregroundStyle(Color("TextSecondary"))
     }
 
+    func closeHeader(_ text: String) -> some View {
+        HStack {
+            Text(text)
+                .font(.title3.weight(.heavy))
+                .foregroundStyle(Color("TextPrimary"))
+                .minimumScaleFactor(0.5)
+            Spacer()
+            IconCircleButton(symbol: "xmark", label: "Close", action: close)
+        }
+        .frame(minHeight: 44)
+    }
+
     var deniedContent: some View {
         VStack(spacing: 14) {
-            HStack {
-                Text("Microphone is off")
-                    .font(.title3.weight(.heavy))
-                    .foregroundStyle(Color("TextPrimary"))
-                    .minimumScaleFactor(0.5)
-                Spacer()
-                IconCircleButton(symbol: "xmark", label: "Close", action: close)
-            }
-            .frame(minHeight: 44)
+            closeHeader("Microphone is off")
             Text("buttercup can't use the microphone. Turn it on in Settings")
                 .font(.body)
                 .foregroundStyle(Color("TextPrimary"))
@@ -224,11 +229,10 @@ private extension RecordFlow {
     }
 
     var confirmCard: some View {
-        ZStack {
-            Color.black.opacity(0.3)
-                .ignoresSafeArea()
-                .onTapGesture(perform: keep)
-                .accessibilityHidden(true)
+        DialogCard(
+            isPresented: Binding(get: { true }, set: { if !$0 { keep() } }),
+            scrimOpacity: 0.3
+        ) {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Discard this sound?")
                     .font(.title3.weight(.heavy))
@@ -249,15 +253,7 @@ private extension RecordFlow {
                 .buttonStyle(PillButtonStyle(kind: .secondary))
             }
             .modifier(ScrollsWhenTall())
-            .padding(16)
-            .background(Color("Surface"), in: .rect(cornerRadius: 28))
-            .overlay(RoundedRectangle(cornerRadius: 28).strokeBorder(Color("Outline"), lineWidth: 2.5))
-            .padding(.horizontal, 20)
-            .accessibilityElement(children: .contain)
-            .accessibilityAddTraits(.isModal)
-            .accessibilityAction(.escape, keep)
         }
-        .transition(.opacity)
         .task { confirmFocused = true }
     }
 
@@ -272,8 +268,8 @@ private extension RecordFlow {
         }
         recorder.start()
         if recorder.failed {
+            phase = .failed
             errors += 1
-            close()
             return
         }
         phase = .recording

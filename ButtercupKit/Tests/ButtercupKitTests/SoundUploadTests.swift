@@ -51,4 +51,16 @@ struct SoundUploadTests {
         #expect(SoundsStore.sent(pending, by: mine).map(\.senderId) == [mine])
         #expect(SoundsStore.sent(pending, by: nil).isEmpty)
     }
+
+    @Test(arguments: [0, 1, 99])
+    func clipWithoutAudioIsNotSaved(durationMs: Int) {
+        #expect(throws: SoundsStore.SaveError.noAudio) {
+            try SoundsStore.checkAudio(durationMs: durationMs)
+        }
+    }
+
+    @Test(arguments: [100, 300, 10000])
+    func shortClipIsStillSaved(durationMs: Int) throws {
+        try SoundsStore.checkAudio(durationMs: durationMs)
+    }
 }

@@ -80,7 +80,7 @@ final class SoundRecorder {
         recorder.stop()
         self.recorder = nil
         isRecording = false
-        if let length = try? AVAudioPlayer(contentsOf: fileURL).duration { elapsed = min(length, Self.limit) }
+        elapsed = min((try? AVAudioPlayer(contentsOf: fileURL).duration) ?? 0, Self.limit)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
