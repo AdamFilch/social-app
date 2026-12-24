@@ -126,6 +126,7 @@ Partner, next refresh ─► unpaired confirmed ─► endedPartner = cached par
 
 ### Review fix-ups
 - Outbox flush now stops when `reset()` runs; `leavePair()` clears the partner and resets locally before refetching; `start-call` `not_paired` triggers `refresh()`; the banner and its shown tint are saved with the session so it survives a relaunch; a forced sign-out also resets; late sound and history loads are dropped after a reset.
+- After merging [23]: the reset also clears queued sound uploads and their files, pending tiles, the cached sound list and an open recording; a running flush inserts no row after a reset; late refresh, pairing and call replies are dropped; a server error during a token refresh keeps the session.
 
 ### Needs attention
 - Open items 17 to 19 track the live-call check, AC7 and AC9.
