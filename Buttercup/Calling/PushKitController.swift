@@ -16,7 +16,7 @@ final class PushKitController: NSObject, PKPushRegistryDelegate {
     }
 
     nonisolated func pushRegistry(_: PKPushRegistry, didUpdate credentials: PKPushCredentials, for _: PKPushType) {
-        let token = credentials.token.map { String(format: "%02x", $0) }.joined()
+        let token = credentials.token.hex
         Task { @MainActor in await devices.set(voip: token) }
     }
 

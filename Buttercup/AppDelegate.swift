@@ -6,6 +6,10 @@ extension Notification.Name {
     static let openCalling = Notification.Name("openCalling")
 }
 
+extension Data {
+    var hex: String { map { String(format: "%02x", $0) }.joined() }
+}
+
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
     static var devices: DeviceRegistrar?
@@ -20,8 +24,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUser
     }
 
     func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
-        let hex = token.map { String(format: "%02x", $0) }.joined()
-        Task { await Self.devices?.set(apns: hex) }
+        Task { await Self.devices?.set(apns: token.hex) }
     }
 
     func userNotificationCenter(
