@@ -16,7 +16,7 @@ final class CallKitController: NSObject {
     private var outgoing = false
     private var video = false
     private var ringTimeout: Task<Void, Never>?
-    private var background = UIBackgroundTaskIdentifier.invalid
+    private var audioActive = false
 
     init(calls: CallStore, session: SessionStore) {
         let config = CXProviderConfiguration()
@@ -81,7 +81,7 @@ final class CallKitController: NSObject {
     }
 
     func reportPush(_ payload: VoipPayload, completion: @escaping @Sendable () -> Void) {
-        guard session.isSignedIn, !calls.hasEnded(payload.callID) else {
+        guard session.isSignedIn, !session.signingOut, !calls.hasEnded(payload.callID) else {
             return reportAndDiscard(completion: completion)
         }
         switch payload.kind {
@@ -131,6 +131,7 @@ final class CallKitController: NSObject {
         Task {
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             _ = await AVAudioApplication.requestRecordPermission()
+            if audioActive { openEngine() }
         }
     }
 
@@ -140,39 +141,38 @@ final class CallKitController: NSObject {
     }
 
     private func request(_ action: CXAction) {
-        let isStart = action is CXStartCallAction
+        let started = (action as? CXStartCallAction)?.callUUID
         let ended = (action as? CXEndCallAction)?.callUUID
         controller.request(CXTransaction(action: action)) { [weak self] error in
             guard error != nil else { return }
             Task { @MainActor in
-                if isStart {
+                if let ended {
+                    self?.hangUp(ended)
+                } else if let started, self?.current == started {
                     self?.current = nil
                     self?.calls.failure = .unreachable
-                } else if let ended {
-                    self?.hangUp(ended)
                 }
             }
         }
     }
 
     private func hangUp(_ id: UUID) {
-        let own = outgoing && current == id
         if current == id {
             current = nil
             ringTimeout?.cancel()
         }
-        endBackgroundTask()
-        background = UIApplication.shared.beginBackgroundTask { [weak self] in self?.endBackgroundTask() }
+        let background = BackgroundTask()
         Task {
-            if own { await calls.end() } else { await calls.end(callID: id) }
-            endBackgroundTask()
+            await calls.end(callID: id)
+            background.end()
         }
     }
 
-    private func endBackgroundTask() {
-        guard background != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(background)
-        background = .invalid
+    private func openEngine() {
+        let granted = AVAudioApplication.shared.recordPermission == .granted
+        try? AudioManager.shared.setEngineAvailability(
+            granted ? .default : AudioEngineAvailability(isInputAvailable: false, isOutputAvailable: true)
+        )
     }
 
     private func answer(_ id: UUID) {
@@ -214,7 +214,7 @@ final class CallKitController: NSObject {
                     self.current = nil
                     self.calls.markEnded(id)
                     self.notifyMissed(id)
-                    self.calls.abandonIncoming()
+                    self.calls.abandonIncoming(id: id)
                 }
                 completion()
             }
@@ -236,7 +236,7 @@ final class CallKitController: NSObject {
         current = nil
         reportEnded(id, .unanswered)
         notifyMissed(id)
-        calls.abandonIncoming()
+        calls.abandonIncoming(id: id)
     }
 
     private func notifyMissed(_ id: UUID) {
@@ -247,10 +247,8 @@ final class CallKitController: NSObject {
         UNUserNotificationCenter.current().add(request)
     }
 
-    private func finish(_ call: Call?, missed: Bool) {
-        if missed, let id = call?.id { notifyMissed(id) }
-        guard let id = current else { return }
-        if !outgoing, let ended = call?.id, ended != id { return }
+    private func finish(_ attempt: UUID?, missed: Bool) {
+        guard let id = current, attempt == nil || attempt == id else { return }
         ringTimeout?.cancel()
         current = nil
         reportEnded(id, missed ? .unanswered : .remoteEnded)
@@ -266,8 +264,11 @@ final class CallKitController: NSObject {
             if let current { provider.reportOutgoingCall(with: current, startedConnectingAt: nil) }
         case .connected:
             if outgoing, let current { provider.reportOutgoingCall(with: current, connectedAt: nil) }
-        case let .ended(call, missed):
-            finish(call, missed: missed)
+        case let .ended(call, attempt, missed):
+            if missed, let id = call?.id { notifyMissed(id) }
+            finish(attempt, missed: missed)
+        case .sessionEnded:
+            finish(nil, missed: false)
         }
     }
 }
@@ -291,7 +292,7 @@ extension CallKitController: CXProviderDelegate {
             update.localizedCallerName = partnerName
             update.hasVideo = action.isVideo
             provider.reportCall(with: action.callUUID, updated: update)
-            Task { await calls.startCall(video: action.isVideo) }
+            Task { await calls.startCall(video: action.isVideo, id: action.callUUID) }
         }
     }
 
@@ -319,13 +320,31 @@ extension CallKitController: CXProviderDelegate {
     }
 
     nonisolated func provider(_: CXProvider, didActivate _: AVAudioSession) {
-        let granted = AVAudioApplication.shared.recordPermission == .granted
-        try? AudioManager.shared.setEngineAvailability(
-            granted ? .default : AudioEngineAvailability(isInputAvailable: false, isOutputAvailable: true)
-        )
+        MainActor.assumeIsolated {
+            audioActive = true
+            openEngine()
+        }
     }
 
     nonisolated func provider(_: CXProvider, didDeactivate _: AVAudioSession) {
-        try? AudioManager.shared.setEngineAvailability(.none)
+        MainActor.assumeIsolated {
+            audioActive = false
+            try? AudioManager.shared.setEngineAvailability(.none)
+        }
+    }
+}
+
+@MainActor
+private final class BackgroundTask {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }

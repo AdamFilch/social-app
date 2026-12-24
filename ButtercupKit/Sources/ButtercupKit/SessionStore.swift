@@ -71,6 +71,7 @@ public final class SessionStore {
     public var celebration: PairCelebration?
     public var linkWhilePaired = false
     @ObservationIgnored var beforeSignOut: [@MainActor () async -> Void] = []
+    @ObservationIgnored var onSessionEnd: [@MainActor () -> Void] = []
     public private(set) var signingOut = false
     public private(set) var previewing = false
     public private(set) var accepting = false
@@ -110,6 +111,7 @@ public final class SessionStore {
             pairedAt = nil
             Self.defaults?.removeObject(forKey: Self.savedKey)
             state = .signedOut
+            onSessionEnd.forEach { $0() }
             return
         }
         guard let profiles: [Profile] = try? await client.from("profiles").select().execute().value else { return restore() }

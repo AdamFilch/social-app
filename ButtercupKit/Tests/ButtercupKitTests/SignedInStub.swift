@@ -26,6 +26,9 @@ class Server: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var expiresAt = 4_102_444_800
     nonisolated(unsafe) static var hang: Set<String> = []
     nonisolated(unsafe) static var slow: Set<String> = []
+    nonisolated(unsafe) static var hold: Set<String> = []
+    nonisolated(unsafe) static var held: [() -> Void] = []
+    nonisolated(unsafe) static var endStatus = 200
     nonisolated(unsafe) static var status = "ringing"
     nonisolated(unsafe) static var incoming = false
 
@@ -36,11 +39,21 @@ class Server: URLProtocol, @unchecked Sendable {
         expiresAt = 4_102_444_800
         hang = []
         slow = []
+        hold = []
+        held = []
+        endStatus = 200
         status = "ringing"
         incoming = false
     }
 
     static func sent(_ prefix: String) -> [String] { requests.filter { $0.hasPrefix(prefix) } }
+
+    static func release() {
+        let waiting = held
+        held = []
+        hold = []
+        waiting.forEach { $0() }
+    }
 
     override class func canInit(with _: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -87,7 +100,21 @@ class Server: URLProtocol, @unchecked Sendable {
         Self.requests.append("\(method) \(path) \(url.query() ?? "") \(body)")
         if Self.hang.contains("\(method) \(path)") { return }
         if Self.slow.contains(path) { Thread.sleep(forTimeInterval: 0.3) }
-        let code = method == "DELETE" ? Self.deleteStatus : 200
+        if Self.hold.contains("\(method) \(path)") {
+            nonisolated(unsafe) let loop = CFRunLoopGetCurrent()
+            let loader = self
+            Self.held.append {
+                CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { loader.respond(url, method, body) }
+                CFRunLoopWakeUp(loop)
+            }
+            return
+        }
+        respond(url, method, body)
+    }
+
+    private func respond(_ url: URL, _ method: String, _ body: String) {
+        let path = url.lastPathComponent
+        let code = method == "DELETE" ? Self.deleteStatus : path == "end-call" ? Self.endStatus : 200
         guard let response = HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)
         else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

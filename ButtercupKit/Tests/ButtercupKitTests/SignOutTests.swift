@@ -84,4 +84,52 @@ extension SignedInTests {
         #expect(Server.requests[end].contains("declined"))
         #expect(store.phase == .idle)
     }
+
+    @Test func aRingDuringSignOutDoesNotReachTheNextAccount() async throws {
+        let session = try await signedIn()
+        let store = CallStore(session: session)
+        Server.hold = ["POST logout"]
+        let leaving = Task { await session.signOut() }
+        await until { !Server.held.isEmpty }
+
+        await store.resync()
+
+        #expect(store.phase == .idle)
+        #expect(await !store.answer(id: callA))
+        Server.release()
+        await leaving.value
+        #expect(store.phase == .idle)
+        #expect(store.call == nil)
+    }
+
+    @Test func aSessionThatEndsByItselfClearsTheCall() async throws {
+        let session = try await signedIn()
+        let store = CallStore(session: session)
+        await store.resync()
+        await store.loadHistory()
+        #expect(store.phase == .incoming)
+
+        try await session.client.auth.signOut()
+        await session.refresh()
+
+        #expect(store.phase == .idle)
+        #expect(store.history == nil)
+    }
+
+    @Test func signOutWaitsForAnUploadBeforeDeleting() async throws {
+        let session = try await signedIn()
+        let devices = DeviceRegistrar(session: session, production: false)
+        Server.hold = ["POST devices"]
+        let uploading = Task { await devices.set(apns: "aaa", voip: "vvv") }
+        await until { !Server.held.isEmpty }
+        let leaving = Task { await session.signOut() }
+        try await Task.sleep(for: .milliseconds(300))
+
+        #expect(Server.sent("DELETE devices").isEmpty)
+
+        Server.release()
+        await uploading.value
+        await leaving.value
+        #expect(!Server.sent("DELETE devices").isEmpty)
+    }
 }
