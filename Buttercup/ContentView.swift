@@ -85,7 +85,7 @@ struct ContentView: View {
                 .buttonStyle(PillButtonStyle(kind: .secondary, height: 52))
             }
         }
-        .environment(\.openSettings) { showsSettings = true }
+        .environment(\.showsSettings, $showsSettings)
         .sheet(isPresented: $showsSettings) {
             SettingsView(paired: session.state == .ready)
                 .presentationDetents([.medium, .large])

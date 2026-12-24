@@ -112,7 +112,8 @@ final class StickerCompositor: @unchecked Sendable {
 
     private static let faceSize: Float = 0.06
 
-    let preview = AVSampleBufferDisplayLayer()
+    let preview: AVSampleBufferDisplayLayer
+    private let renderer: AVSampleBufferVideoRenderer
     var onTracking: ((Bool) -> Void)?
     private let lock = NSLock()
     private var stickers: [PlacedSticker] = []
@@ -125,8 +126,11 @@ final class StickerCompositor: @unchecked Sendable {
     private let log = Logger(subsystem: "com.adamfilchoir.buttercup", category: "StickerCompositor")
     private var frameTimes = (frames: 0, total: 0.0, worst: 0.0)
 
-    init() {
-        preview.videoGravity = .resizeAspectFill
+    @MainActor init() {
+        let layer = AVSampleBufferDisplayLayer()
+        layer.videoGravity = .resizeAspectFill
+        preview = layer
+        renderer = layer.sampleBufferRenderer
     }
 
     var items: [PlacedSticker] {
@@ -246,7 +250,6 @@ final class StickerCompositor: @unchecked Sendable {
         var sample: CMSampleBuffer?
         guard let format, CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: buffer, formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample) == noErr, let sample else { return }
         sample.sampleAttachments[0][.displayImmediately] = true
-        let renderer = preview.sampleBufferRenderer
         if renderer.status == .failed || renderer.requiresFlushToResumeDecoding { renderer.flush() }
         renderer.enqueue(sample)
     }
