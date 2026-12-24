@@ -34,6 +34,7 @@ public final class OutboxAction {
 
     public struct UpdateSound: Codable {
         public let soundId: UUID
+        public let senderId: UUID
         public let title: String
         public let emoji: String?
         public let trimStartMs: Int
@@ -42,25 +43,27 @@ public final class OutboxAction {
 
     public struct DeleteSound: Codable {
         public let soundId: UUID
+        public let senderId: UUID
         public let audioPath: String
     }
 
     public struct ReorderSounds: Codable {
+        public let senderId: UUID
         public let ids: [UUID]
 
-        public init(ids: [UUID]) {
-            self.ids = ids
+        func apply(to current: [UUID]) -> [UUID] {
+            Self.apply(ids, to: current)
         }
 
-        public func apply(to current: [UUID]) -> [UUID] {
+        static func apply(_ ids: [UUID], to current: [UUID]) -> [UUID] {
             var unranked = Set(current)
             let ranked = ids.filter { unranked.remove($0) != nil }
             return current.filter(unranked.contains) + ranked
         }
 
-        public func apply(to sounds: [SoundRecord]) -> [SoundRecord] {
+        public static func apply(_ ids: [UUID], to sounds: [SoundRecord]) -> [SoundRecord] {
             let byID = Dictionary(sounds.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            return apply(to: sounds.map(\.id)).compactMap { byID[$0] }
+            return apply(ids, to: sounds.map(\.id)).compactMap { byID[$0] }
         }
     }
 
@@ -200,6 +203,7 @@ public final class Outbox {
             try await upload(payload(of: action))
         case .updateSound:
             let edit: OutboxAction.UpdateSound = try payload(of: action)
+            try await requireSignedIn(edit.senderId)
             let values: [String: AnyJSON] = [
                 "title": .string(edit.title),
                 "emoji": edit.emoji.map(AnyJSON.string) ?? .null,
@@ -210,10 +214,12 @@ public final class Outbox {
             try await client.from("sounds").update(values).eq("id", value: id).execute()
         case .deleteSound:
             let sound: OutboxAction.DeleteSound = try payload(of: action)
+            try await requireSignedIn(sound.senderId)
             try await client.from("sounds").delete().eq("id", value: sound.soundId.uuidString.lowercased()).execute()
             _ = try await client.storage.from("sounds").remove(paths: [sound.audioPath])
         case .reorderSounds:
             let reorder: OutboxAction.ReorderSounds = try payload(of: action)
+            try await requireSignedIn(reorder.senderId)
             struct Row: Decodable { let id: UUID }
             let current: [Row] = try await client.from("sounds").select("id").order("position").execute().value
             let ids = reorder.apply(to: current.map(\.id)).map { $0.uuidString.lowercased() }
@@ -221,8 +227,12 @@ public final class Outbox {
         }
     }
 
+    private func requireSignedIn(_ sender: UUID) async throws {
+        guard try await client.auth.session.user.id == sender else { throw OtherSender() }
+    }
+
     private func upload(_ sound: OutboxAction.UploadSound) async throws {
-        guard try await client.auth.session.user.id == sound.senderId else { throw OtherSender() }
+        try await requireSignedIn(sound.senderId)
         let id = sound.soundId.uuidString.lowercased()
         let path = "\(sound.senderId.uuidString.lowercased())/\(id).m4a"
         let data = try Data(contentsOf: Self.directory.appending(path: sound.filePath))

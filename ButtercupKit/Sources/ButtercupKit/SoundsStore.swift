@@ -89,9 +89,15 @@ public final class SoundsStore {
         case reorder(OutboxAction.ReorderSounds)
     }
 
+    struct Queued {
+        let id: UUID
+        let sender: UUID
+        let change: Change
+    }
+
     public private(set) var cached: [SoundRecord]?
     public var uploadFailed = false
-    private var queued: [(id: UUID, change: Change)] = []
+    private var queued: [Queued] = []
     private let client: SupabaseClient
     private let outbox: Outbox
 
@@ -100,14 +106,20 @@ public final class SoundsStore {
     }
 
     public var all: [SoundRecord]? {
-        let mine = Self.sent(pending, by: client.auth.currentUser?.id)
+        let user = client.auth.currentUser?.id
+        let mine = Self.sent(pending, by: user)
         guard cached != nil || !mine.isEmpty else { return nil }
         let known = Set((cached ?? []).map(\.id))
-        return Self.overlay(queued.map(\.change), on: mine.filter { !known.contains($0.id) } + (cached ?? []))
+        let list = mine.filter { !known.contains($0.id) } + (cached ?? [])
+        return Self.overlay(Self.changes(in: queued, by: user), on: list)
     }
 
     static func sent(_ sounds: [SoundRecord], by sender: UUID?) -> [SoundRecord] {
         sounds.filter { $0.senderId == sender }
+    }
+
+    static func changes(in queued: [Queued], by sender: UUID?) -> [Change] {
+        queued.filter { $0.sender == sender }.map(\.change)
     }
 
     static func overlay(_ changes: [Change], on sounds: [SoundRecord]) -> [SoundRecord] {
@@ -127,7 +139,7 @@ public final class SoundsStore {
             case let .delete(id):
                 list.removeAll { $0.id == id }
             case let .reorder(order):
-                list = order.apply(to: list)
+                list = OutboxAction.ReorderSounds.apply(order.ids, to: list)
             }
         }
         return list
@@ -148,20 +160,24 @@ public final class SoundsStore {
         (try? outbox.context.fetch(FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
     }
 
-    private static func queued(_ action: OutboxAction) -> (id: UUID, change: Change)? {
+    private static func queued(_ action: OutboxAction) -> Queued? {
         let decoder = JSONDecoder()
-        let change: Change? = switch action.kind {
+        let entry: (sender: UUID, change: Change)? = switch action.kind {
         case .sendNote: nil
         case .uploadSound:
-            (try? decoder.decode(OutboxAction.UploadSound.self, from: action.payload)).map { .upload(record($0)) }
+            (try? decoder.decode(OutboxAction.UploadSound.self, from: action.payload))
+                .map { ($0.senderId, .upload(record($0))) }
         case .updateSound:
-            (try? decoder.decode(OutboxAction.UpdateSound.self, from: action.payload)).map(Change.update)
+            (try? decoder.decode(OutboxAction.UpdateSound.self, from: action.payload))
+                .map { ($0.senderId, .update($0)) }
         case .deleteSound:
-            (try? decoder.decode(OutboxAction.DeleteSound.self, from: action.payload)).map { .delete($0.soundId) }
+            (try? decoder.decode(OutboxAction.DeleteSound.self, from: action.payload))
+                .map { ($0.senderId, .delete($0.soundId)) }
         case .reorderSounds:
-            (try? decoder.decode(OutboxAction.ReorderSounds.self, from: action.payload)).map(Change.reorder)
+            (try? decoder.decode(OutboxAction.ReorderSounds.self, from: action.payload))
+                .map { ($0.senderId, .reorder($0)) }
         }
-        return change.map { (action.id, $0) }
+        return entry.map { Queued(id: action.id, sender: $0.sender, change: $0.change) }
     }
 
     private func enqueue(_ kind: OutboxAction.Kind, _ payload: some Encodable) {
@@ -202,8 +218,10 @@ public final class SoundsStore {
     }
 
     public func update(_ sound: SoundRecord, title: String, emoji: String?, trimStartMs: Int, trimEndMs: Int) {
+        guard let sender = client.auth.currentUser?.id else { return }
         enqueue(.updateSound, OutboxAction.UpdateSound(
             soundId: sound.id,
+            senderId: sender,
             title: SoundRecord.limitedTitle(title.trimmingCharacters(in: .whitespacesAndNewlines)),
             emoji: emoji,
             trimStartMs: trimStartMs,
@@ -212,11 +230,14 @@ public final class SoundsStore {
     }
 
     public func delete(_ sound: SoundRecord) {
-        enqueue(.deleteSound, OutboxAction.DeleteSound(soundId: sound.id, audioPath: sound.audioPath))
+        guard let sender = client.auth.currentUser?.id else { return }
+        let payload = OutboxAction.DeleteSound(soundId: sound.id, senderId: sender, audioPath: sound.audioPath)
+        enqueue(.deleteSound, payload)
     }
 
     public func reorder(_ ids: [UUID]) {
-        enqueue(.reorderSounds, OutboxAction.ReorderSounds(ids: ids))
+        guard let sender = client.auth.currentUser?.id else { return }
+        enqueue(.reorderSounds, OutboxAction.ReorderSounds(senderId: sender, ids: ids))
     }
 
     public func sounds() async throws -> [SoundRecord] {

@@ -146,7 +146,7 @@ struct SoundsTab: View {
     private func show(_ incoming: [SoundRecord]) {
         var rows = incoming
         if dragLive, let local = sounds?.map(\.id) {
-            rows = OutboxAction.ReorderSounds(ids: local).apply(to: rows)
+            rows = OutboxAction.ReorderSounds.apply(local, to: rows)
         } else {
             dragging = nil
         }
