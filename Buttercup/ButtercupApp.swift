@@ -30,7 +30,7 @@ struct ButtercupApp: App {
         #else
             if ARFaceTrackingConfiguration.isSupported {
                 let tracker = ARKitFaceTracker()
-                calls.videoSource = { capturer in
+                calls.videoSource = { [tracker] capturer in
                     tracker.onFrame = { [weak capturer, weak tracker] buffer, face, time in
                         let buffer = compositor.render(buffer, face: face, camera: tracker?.camera, orientation: .right, mirrored: true)
                         capturer?.capture(buffer, timeStampNs: Int64(time * 1_000_000_000))
