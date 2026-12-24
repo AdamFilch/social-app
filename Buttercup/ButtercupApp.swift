@@ -97,7 +97,7 @@ struct ButtercupApp: App {
             .environment(sounds)
             .onChange(of: session.state, initial: true) { _, state in
                 guard state == .ready else { return }
-                callKit.requestNotifications()
+                callKit.requestPermissions()
                 Task { await AppDelegate.devices?.upload() }
             }
             .onContinueUserActivity("INStartCallIntent") { callKit.startFromRecents($0) }

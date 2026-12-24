@@ -29,7 +29,7 @@ final class PushKitController: NSObject, PKPushRegistryDelegate {
         let parsed = VoipPayload(payload.dictionaryPayload)
         MainActor.assumeIsolated {
             guard let parsed else {
-                callKit.reportUnreadable(completion: completion)
+                callKit.reportAndDiscard(completion: completion)
                 return
             }
             callKit.reportPush(parsed, completion: completion)

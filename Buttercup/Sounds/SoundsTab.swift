@@ -4,6 +4,7 @@ import SwiftUI
 struct SoundsTab: View {
     @Environment(SessionStore.self) private var session
     @Environment(SoundsStore.self) private var store
+    @Environment(CallStore.self) private var calls
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     let soundsChanged: Int
@@ -57,6 +58,7 @@ struct SoundsTab: View {
         .onChange(of: store.pending) { withAnimation(.easeOut(duration: 0.2)) { sounds = store.all } }
         .onChange(of: soundsChanged) { refresh += 1 }
         .onChange(of: recordOpen) { _, open in if open { player.stop() } }
+        .onChange(of: calls.phase) { _, phase in if phase != .idle { player.stop() } }
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh += 1 } }
     }
 
