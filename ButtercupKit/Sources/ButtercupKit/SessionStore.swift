@@ -70,6 +70,7 @@ public final class SessionStore {
     public var prefill: String?
     public var celebration: PairCelebration?
     public var linkWhilePaired = false
+    @ObservationIgnored var beforeSignOut: (@MainActor () async -> Void)?
     public private(set) var previewing = false
     public private(set) var accepting = false
     private var restoredHint: Bool?
@@ -93,6 +94,8 @@ public final class SessionStore {
         self.client = client
         if client.auth.currentSession != nil { loadCache() }
     }
+
+    public var isSignedIn: Bool { client.auth.currentSession != nil }
 
     public func refresh() async {
         let was = state
@@ -264,6 +267,7 @@ public final class SessionStore {
         celebration = nil
         inviteError = nil
         prefill = nil
+        await beforeSignOut?()
         try? await client.auth.signOut()
         await refresh()
     }

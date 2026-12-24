@@ -22,6 +22,7 @@ public final class DeviceRegistrar {
     public init(session: SessionStore, production: Bool) {
         self.session = session
         env = production ? "production" : "sandbox"
+        session.beforeSignOut = { [weak self] in await self?.remove() }
     }
 
     public func set(apns: String? = nil, voip: String? = nil) async {
@@ -34,5 +35,21 @@ public final class DeviceRegistrar {
         guard let apnsToken, let voipToken, let userID = session.me?.id else { return }
         let row = Row(userId: userID, apnsToken: apnsToken, voipToken: voipToken, apnsEnv: env)
         _ = try? await session.client.from("devices").upsert(row, onConflict: "user_id,apns_token").execute()
+    }
+
+    private func remove() async {
+        guard let apnsToken, let userID = session.me?.id else { return }
+        let delete = Task {
+            _ = try? await session.client.from("devices").delete()
+                .eq("user_id", value: userID)
+                .eq("apns_token", value: apnsToken)
+                .execute()
+        }
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(5))
+            delete.cancel()
+        }
+        await delete.value
+        limit.cancel()
     }
 }

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(43);
 
 create function pg_temp.login(uid uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
@@ -61,6 +61,18 @@ select ok((select unsent_at is null from public.notes where id = 'b0000000-0000-
 select is((select count(*)::int from public.devices where user_id = '11111111-1111-1111-1111-111111111111'), 0, 'AC6: partner cannot read devices');
 select is((select count(*)::int from public.widget_push_tokens), 0, 'AC6: partner cannot read widget tokens');
 reset role;
+
+select pg_temp.login('33333333-3333-3333-3333-333333333333');
+set local role authenticated;
+delete from public.devices;
+reset role;
+select is((select count(*)::int from public.devices where apns_token = 'adam-apns'), 1, '[8]: stranger cannot delete a device');
+
+select pg_temp.login('22222222-2222-2222-2222-222222222222');
+set local role authenticated;
+delete from public.devices where user_id = '11111111-1111-1111-1111-111111111111';
+reset role;
+select is((select count(*)::int from public.devices where apns_token = 'adam-apns'), 1, '[8]: partner cannot delete a device');
 
 select pg_temp.login('11111111-1111-1111-1111-111111111111');
 set local role authenticated;
@@ -133,6 +145,12 @@ select is(
 );
 reset role;
 select is((select used_by from public.pair_invites where code = 'NEWUS2'), '33333333-3333-3333-3333-333333333333'::uuid, 'AC8: invite marked used');
+
+select pg_temp.login('11111111-1111-1111-1111-111111111111');
+set local role authenticated;
+delete from public.devices where apns_token = 'adam-apns';
+select is((select count(*)::int from public.devices), 0, '[8]: owner deletes own device');
+reset role;
 
 select * from finish();
 rollback;
