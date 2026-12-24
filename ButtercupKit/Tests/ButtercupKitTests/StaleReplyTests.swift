@@ -4,7 +4,7 @@ import Testing
 
 extension SignedInTests {
     @Test func refreshAnsweredAfterLeavingDoesNotBringThePartnerBack() async throws {
-        let session = try await signedIn()
+        let session = try await signedIn(paired: true)
         Server.hold = ["/rest/v1/profiles"]
         let stale = Task { await session.refresh() }
         await held()
@@ -21,7 +21,7 @@ extension SignedInTests {
     }
 
     @Test func refreshAnsweredAfterSignOutIsDropped() async throws {
-        let session = try await signedIn()
+        let session = try await signedIn(paired: true)
         Server.hold = ["/rest/v1/profiles"]
         let stale = Task { await session.refresh() }
         await held()
@@ -37,7 +37,7 @@ extension SignedInTests {
     }
 
     @Test func leaveAnsweredAfterSignOutStaysSignedOut() async throws {
-        let session = try await signedIn()
+        let session = try await signedIn(paired: true)
         var resets = 0
         session.onPairEnded = { resets += 1 }
         Server.hold = ["/rpc/leave_pair"]
@@ -53,7 +53,7 @@ extension SignedInTests {
     }
 
     @Test func failedLeaveThatLandedShowsNoBanner() async throws {
-        let session = try await signedIn()
+        let session = try await signedIn(paired: true)
         Server.failing = ["/rpc/leave_pair": 500, "/rest/v1/profiles": 500, "/rest/v1/pairs": 500]
         await #expect(throws: (any Error).self) { try await session.leavePair() }
         #expect(session.partner != nil)
@@ -67,7 +67,7 @@ extension SignedInTests {
     }
 
     @Test func partnerLeavingShowsTheBanner() async throws {
-        let session = try await signedIn()
+        let session = try await signedIn(paired: true)
         Server.paired = false
 
         await session.refresh()
@@ -78,7 +78,7 @@ extension SignedInTests {
 
     @Test(arguments: [500, 429])
     func serverErrorDuringTokenRefreshKeepsTheSession(status: Int) async throws {
-        let session = try await signedIn(expiresAt: 0)
+        let session = try await signedIn(expiresAt: 0, paired: true)
         var resets = 0
         session.onPairEnded = { resets += 1 }
         Server.failing = ["/auth/v1/token": status]
@@ -91,7 +91,7 @@ extension SignedInTests {
     }
 
     @Test func previewAnsweredAfterSignOutIsDropped() async throws {
-        let session = try await signedIn()
+        let session = try await signedIn(paired: true)
         Server.hold = ["/rpc/invite_preview"]
         let preview = Task { await session.preview("ABCDEF") }
         await held()
@@ -104,7 +104,7 @@ extension SignedInTests {
     }
 
     @Test func acceptAnsweredAfterSignOutShowsNoError() async throws {
-        let session = try await signedIn()
+        let session = try await signedIn(paired: true)
         Server.hold = ["/rpc/accept_invite"]
         let accept = Task { await session.acceptInvite("ABCDEF") }
         await held()
@@ -117,7 +117,7 @@ extension SignedInTests {
     }
 
     @Test func queuedNoteAndSoundsAreNotSentByTheNextAccount() async throws {
-        let session = try await signedIn()
+        let session = try await signedIn(paired: true)
         let app = try stores(session)
         let (notes, sounds) = (app.notes, app.sounds)
         Server.failing = ["/storage/v1/object/": 500]
@@ -129,19 +129,19 @@ extension SignedInTests {
         #expect(sounds.cached == nil)
         Server.failing = [:]
         Server.user = secondUser
-        Server.requests = []
+        Server.paths = []
         try await session.signIn(email: "b@example.com", password: "password")
         await notes.outbox.flush()
         await settle()
 
-        #expect(Server.sent("POST /storage/v1/object/").isEmpty)
-        #expect(Server.sent("POST /rest/v1/notes").isEmpty)
+        #expect(Server.hit("POST /storage/v1/object/").isEmpty)
+        #expect(Server.hit("POST /rest/v1/notes").isEmpty)
         #expect(sounds.cached == nil)
     }
 
     @Test(arguments: ["notes", "sounds"])
     func resetDuringAnUploadWritesNoRow(table: String) async throws {
-        let session = try await signedIn()
+        let session = try await signedIn(paired: true)
         let app = try stores(session)
         let (notes, sounds) = (app.notes, app.sounds)
         Server.hold = ["POST /storage/v1/object/\(table)"]
@@ -159,13 +159,13 @@ extension SignedInTests {
         Server.release()
         await settle()
 
-        #expect(Server.sent("POST /rest/v1/\(table)").isEmpty)
+        #expect(Server.hit("POST /rest/v1/\(table)").isEmpty)
         #expect(sounds.pending.isEmpty)
         #expect(!sounds.uploadFailed)
     }
 
     @Test func resetStopsTheSoundDownloads() async throws {
-        let session = try await signedIn()
+        let session = try await signedIn(paired: true)
         let sounds = try stores(session).sounds
         Server.hold = ["GET /storage/v1/object/sounds"]
         _ = try await sounds.sounds()
@@ -175,12 +175,12 @@ extension SignedInTests {
         Server.release()
         await settle()
 
-        #expect(Server.sent("GET /storage/v1/object/sounds").count == 1)
+        #expect(Server.hit("GET /storage/v1/object/sounds").count == 1)
         #expect(!FileManager.default.fileExists(atPath: SoundsStore.directory.path()))
     }
 
     @Test func ringingRowFetchedBeforeResetIsIgnored() async throws {
-        let calls = try await CallStore(session: signedIn())
+        let calls = try await CallStore(session: signedIn(paired: true))
         Server.hold = ["/rest/v1/calls"]
         let resync = Task { await calls.resync() }
         await held()
@@ -194,7 +194,7 @@ extension SignedInTests {
     }
 
     @Test func startThatFailsAfterResetShowsNoError() async throws {
-        let calls = try await CallStore(session: signedIn())
+        let calls = try await CallStore(session: signedIn(paired: true))
         Server.failing = ["/functions/v1/start-call": 500]
         Server.hold = ["/functions/v1/start-call"]
         let start = Task { await calls.startCall(video: false) }
@@ -208,7 +208,7 @@ extension SignedInTests {
     }
 
     @Test func answerThatFailsAfterResetShowsNoError() async throws {
-        let calls = try await CallStore(session: signedIn())
+        let calls = try await CallStore(session: signedIn(paired: true))
         await calls.resync()
         Server.failing = ["/functions/v1/answer-call": 500]
         Server.hold = ["/functions/v1/answer-call"]
@@ -223,7 +223,7 @@ extension SignedInTests {
     }
 
     @Test func answerReplyAfterResetLeavesTheNextRingAlone() async throws {
-        let calls = try await CallStore(session: signedIn())
+        let calls = try await CallStore(session: signedIn(paired: true))
         await calls.resync()
         Server.hold = ["/functions/v1/answer-call"]
         let answer = Task { await calls.answer() }
@@ -238,7 +238,7 @@ extension SignedInTests {
     }
 
     @Test func endThatFailsAfterResetShowsNoErrorAndRefetchesNothing() async throws {
-        let calls = try await CallStore(session: signedIn())
+        let calls = try await CallStore(session: signedIn(paired: true))
         await calls.resync()
         Server.failing = ["/functions/v1/end-call": 500]
         Server.hold = ["/functions/v1/end-call"]
@@ -246,12 +246,12 @@ extension SignedInTests {
         await held()
 
         calls.reset()
-        Server.requests = []
+        Server.paths = []
         Server.release()
         await end.value
 
         #expect(calls.failure == nil)
         #expect(calls.history == nil)
-        #expect(Server.sent("GET /rest/v1/calls").isEmpty)
+        #expect(Server.hit("GET /rest/v1/calls").isEmpty)
     }
 }

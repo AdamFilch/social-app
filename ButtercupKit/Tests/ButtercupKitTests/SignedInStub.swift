@@ -7,6 +7,7 @@ import Testing
 let firstUser = "11111111-1111-1111-1111-111111111111"
 let secondUser = "22222222-2222-2222-2222-222222222222"
 let callA = UUID()
+let callB = UUID()
 
 private struct MemoryStorage: AuthLocalStorage {
     final class Box: @unchecked Sendable {
@@ -22,23 +23,39 @@ private struct MemoryStorage: AuthLocalStorage {
 class Server: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var requests: [String] = []
     nonisolated(unsafe) static var user = firstUser
+    nonisolated(unsafe) static var deleteStatus = 204
     nonisolated(unsafe) static var expiresAt = 4_102_444_800
-    nonisolated(unsafe) static var paired = true
-    nonisolated(unsafe) static var failing: [String: Int] = [:]
+    nonisolated(unsafe) static var hang: Set<String> = []
+    nonisolated(unsafe) static var slow: Set<String> = []
     nonisolated(unsafe) static var hold: Set<String> = []
     nonisolated(unsafe) static var held: [() -> Void] = []
+    nonisolated(unsafe) static var endStatus = 200
+    nonisolated(unsafe) static var status = "ringing"
+    nonisolated(unsafe) static var incoming = false
+    nonisolated(unsafe) static var paired = false
+    nonisolated(unsafe) static var failing: [String: Int] = [:]
+    nonisolated(unsafe) static var paths: [String] = []
 
     static func reset() {
         requests = []
         user = firstUser
+        deleteStatus = 204
         expiresAt = 4_102_444_800
-        paired = true
-        failing = [:]
+        hang = []
+        slow = []
         hold = []
         held = []
+        endStatus = 200
+        status = "ringing"
+        incoming = false
+        paired = false
+        failing = [:]
+        paths = []
     }
 
-    static func sent(_ fragment: String) -> [String] { requests.filter { $0.contains(fragment) } }
+    static func sent(_ prefix: String) -> [String] { requests.filter { $0.hasPrefix(prefix) } }
+
+    static func hit(_ fragment: String) -> [String] { paths.filter { $0.contains(fragment) } }
 
     static func release() {
         let waiting = held
@@ -51,13 +68,22 @@ class Server: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
 
-    private func profile(_ id: String, _ name: String) -> String {
-        #"{"id":"\#(id)","display_name":"\#(name)","time_zone":"UTC","created_at":"2026-01-01T00:00:00Z"}"#
+    private func readBody() -> String {
+        guard let stream = request.httpBodyStream else { return "" }
+        stream.open()
+        defer { stream.close() }
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        let count = stream.read(&buffer, maxLength: buffer.count)
+        return String(bytes: buffer.prefix(max(count, 0)), encoding: .utf8) ?? ""
     }
 
-    private var call: String {
-        #"{"id":"\#(callA.uuidString)","room_name":"r","caller_id":"\#(secondUser)","callee_id":"\#(Self.user)","#
-            + #""kind":"audio","status":"ringing","created_at":"2026-01-01T00:00:00Z"}"#
+    private func call(_ id: UUID) -> String {
+        #"{"id":"\#(id.uuidString)","room_name":"r","caller_id":"\#(secondUser)","callee_id":"\#(Self.user)","#
+            + #""kind":"audio","status":"\#(Self.status)","created_at":"2026-01-01T00:00:00Z"}"#
+    }
+
+    private func profile(_ id: String, _ name: String) -> String {
+        #"{"id":"\#(id)","display_name":"\#(name)","time_zone":"UTC","created_at":"2026-01-01T00:00:00Z"}"#
     }
 
     private func sound(_ id: String) -> String {
@@ -65,45 +91,64 @@ class Server: URLProtocol, @unchecked Sendable {
             + #""duration_ms":1000,"trim_start_ms":0,"trim_end_ms":1000,"position":0}"#
     }
 
-    private func json(_ path: String) -> String {
+    private func json(_ path: String, _ body: String, _ paired: Bool) -> String {
         let user = #"{"id":"\#(Self.user)","aud":"authenticated","app_metadata":{},"user_metadata":{},"#
             + #""created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}"#
-        let partner = Self.paired ? "," + profile(secondUser, "Sam") : ""
+        let id = body.lowercased().contains(callB.uuidString.lowercased()) ? callB : callA
+        let room = #""token":"t","livekit_url":"ws://127.0.0.1:1""#
         return switch path {
         case "token":
             #"{"access_token":"a","token_type":"bearer","expires_in":3600,"refresh_token":"r","#
                 + #""expires_at":\#(Self.expiresAt),"user":\#(user)}"#
-        case "profiles": "[\(profile(Self.user, "A"))\(partner)]"
-        case "calls": "[\(call)]"
+        case "profiles":
+            "[\(profile(Self.user, "A"))\(paired ? "," + profile(secondUser, "Sam") : "")]"
         case "sounds": "[\(sound(UUID().uuidString)),\(sound(UUID().uuidString))]"
         case "invite_preview": #"{"inviter_name":"Sam"}"#
         case "accept_invite": #"{"error":"invite_used"}"#
-        case "start-call", "answer-call": #"{"call":\#(call),"token":"t","livekit_url":"ws://127.0.0.1:1"}"#
+        case "calls": "[\(call(callA))]"
+        case "start-call": #"{"call":\#(call(callA)),"incoming":\#(Self.incoming),\#(room)}"#
+        case "answer-call": #"{"call":\#(call(id)),\#(room)}"#
+        case "end-call": #"{"call":\#(call(id))}"#
         default: "[]"
         }
     }
 
     override func startLoading() {
         guard let url = request.url else { return }
-        let key = "\(request.httpMethod ?? "") \(url.path)"
-        Self.requests.append(key)
-        let code = Self.failing.first { key.contains($0.key) }?.value ?? 200
-        let reply = key.contains("POST /storage/") ? #"{"Key":"k","Id":"i"}"# : json(url.lastPathComponent)
-        let body = Data((code == 200 ? reply : #"{"message":"down"}"#).utf8)
+        let method = request.httpMethod ?? ""
+        let path = url.lastPathComponent
+        let body = readBody()
+        let full = "\(method) \(url.path)"
+        let paired = Self.paired
+        Self.requests.append("\(method) \(path) \(url.query() ?? "") \(body)")
+        Self.paths.append(full)
+        if Self.hang.contains("\(method) \(path)") { return }
+        if Self.slow.contains(path) { Thread.sleep(forTimeInterval: 0.3) }
+        let exact = "\(method) \(path)"
+        if Self.hold.contains(where: { $0 == exact || full.contains($0) }) {
+            nonisolated(unsafe) let loop = CFRunLoopGetCurrent()
+            let loader = self
+            nonisolated(unsafe) let answer = { loader.respond(url, method, body, paired) }
+            Self.held.append {
+                CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { answer() }
+                CFRunLoopWakeUp(loop)
+            }
+            return
+        }
+        respond(url, method, body, paired)
+    }
+
+    private func respond(_ url: URL, _ method: String, _ body: String, _ paired: Bool) {
+        let path = url.lastPathComponent
+        let normal = method == "DELETE" ? Self.deleteStatus : path == "end-call" ? Self.endStatus : 200
+        let code = Self.failing.first { "\(method) \(url.path)".contains($0.key) }?.value ?? normal
         guard let response = HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)
         else { return }
-        let deliver: () -> Void = { [self] in
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: body)
-            client?.urlProtocolDidFinishLoading(self)
-        }
-        guard Self.hold.contains(where: { key.contains($0) }) else { return deliver() }
-        nonisolated(unsafe) let loop = CFRunLoopGetCurrent()
-        nonisolated(unsafe) let later = deliver
-        Self.held.append {
-            CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { later() }
-            CFRunLoopWakeUp(loop)
-        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        let upload = method == "POST" && url.path.contains("/storage/")
+        let reply = upload ? #"{"Key":"k","Id":"i"}"# : json(path, body, paired)
+        client?.urlProtocol(self, didLoad: Data(reply.utf8))
+        client?.urlProtocolDidFinishLoading(self)
     }
 }
 
@@ -115,8 +160,9 @@ struct Stores {
 @MainActor
 @Suite(.serialized)
 struct SignedInTests {
-    func signedIn(expiresAt: Int = 4_102_444_800) async throws -> SessionStore {
+    func signedIn(expiresAt: Int = 4_102_444_800, paired: Bool = false) async throws -> SessionStore {
         Server.reset()
+        Server.paired = paired
         Server.expiresAt = expiresAt
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [Server.self]
@@ -129,6 +175,13 @@ struct SignedInTests {
         let session = SessionStore(client: client)
         try await session.signIn(email: "a@example.com", password: "password")
         return session
+    }
+
+    func until(_ condition: () -> Bool) async {
+        let end = ContinuousClock.now + .seconds(5)
+        while !condition(), ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     func stores(_ session: SessionStore) throws -> Stores {
@@ -145,13 +198,6 @@ struct SignedInTests {
             sounds.reset()
         }
         return Stores(notes: notes, sounds: sounds)
-    }
-
-    func until(_ condition: () -> Bool) async {
-        let end = ContinuousClock.now + .seconds(5)
-        while !condition(), ContinuousClock.now < end {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
     }
 
     func held() async {

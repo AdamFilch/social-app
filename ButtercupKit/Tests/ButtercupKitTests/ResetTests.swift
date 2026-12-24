@@ -10,7 +10,7 @@ extension SignedInTests {
             for: OutboxAction.self, Note.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
-        let outbox = try await Outbox(client: signedIn().client, container: container)
+        let outbox = try await Outbox(client: signedIn(paired: true).client, container: container)
         let id = UUID()
         outbox.context.insert(OutboxAction(sendNote: .init(noteId: id, imagePath: "notes/\(id).heic")))
         outbox.context.insert(Note(id: id, imagePath: "notes/\(id).heic"))
@@ -21,7 +21,7 @@ extension SignedInTests {
     }
 
     @Test func soundsResetClearsCacheQueueAndRecording() async throws {
-        let session = try await signedIn()
+        let session = try await signedIn(paired: true)
         let app = try stores(session)
         let (notes, sounds) = (app.notes, app.sounds)
         Server.failing = ["/storage/v1/object/sounds": 500]
