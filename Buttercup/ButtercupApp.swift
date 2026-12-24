@@ -106,6 +106,7 @@ struct ButtercupApp: App {
                 if phase == .active {
                     Task {
                         await session.refresh()
+                        await AppDelegate.devices?.upload()
                         await calls.resync()
                         await notes.outbox.flush()
                     }

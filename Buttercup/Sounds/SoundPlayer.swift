@@ -58,6 +58,7 @@ final class SoundPlayer {
         player?.stop()
         player = nil
         playingID = nil
+        guard !CallStore.holdsAudioSession else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

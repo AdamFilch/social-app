@@ -91,7 +91,7 @@ struct ContentView: View {
                 .presentationDetents([.medium, .large])
         }
         .onChange(of: calls.phase) { _, phase in
-            if phase == .incoming { showsSettings = false }
+            if phase != .idle { showsSettings = false }
         }
         .accessibilityHidden(openNotes != nil || recordOpen)
         .overlay { RecordFlow(open: $recordOpen) }

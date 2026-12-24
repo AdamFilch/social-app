@@ -3,10 +3,11 @@ import ButtercupKit
 @preconcurrency import CallKit
 import Intents
 import Observation
+import UIKit
 import UserNotifications
 
 @Observable @MainActor
-final class CallKitController: NSObject, CXProviderDelegate {
+final class CallKitController: NSObject {
     private let provider: CXProvider
     private let controller = CXCallController()
     private let calls: CallStore
@@ -15,6 +16,7 @@ final class CallKitController: NSObject, CXProviderDelegate {
     private var outgoing = false
     private var video = false
     private var ringTimeout: Task<Void, Never>?
+    private var background = UIBackgroundTaskIdentifier.invalid
 
     init(calls: CallStore, session: SessionStore) {
         let config = CXProviderConfiguration()
@@ -27,7 +29,10 @@ final class CallKitController: NSObject, CXProviderDelegate {
         self.session = session
         super.init()
         provider.setDelegate(self, queue: .main)
-        if usesCallKit { AudioManager.shared.audioSession.isAutomaticConfigurationEnabled = false }
+        if usesCallKit {
+            AudioManager.shared.audioSession.isAutomaticConfigurationEnabled = false
+            calls.micBlocked = { AVAudioApplication.shared.recordPermission != .granted }
+        }
         calls.onEvent = { [weak self] in self?.handle($0) }
     }
 
@@ -52,7 +57,6 @@ final class CallKitController: NSObject, CXProviderDelegate {
         current = id
         outgoing = true
         self.video = video
-        prepareAudio()
         let action = CXStartCallAction(call: id, handle: partnerHandle)
         action.isVideo = video
         action.contactIdentifier = partnerName
@@ -137,8 +141,45 @@ final class CallKitController: NSObject, CXProviderDelegate {
 
     private func request(_ action: CXAction) {
         let isStart = action is CXStartCallAction
+        let ended = (action as? CXEndCallAction)?.callUUID
         controller.request(CXTransaction(action: action)) { [weak self] error in
-            if error != nil, isStart { Task { @MainActor in self?.current = nil } }
+            guard error != nil else { return }
+            Task { @MainActor in
+                if isStart {
+                    self?.current = nil
+                    self?.calls.failure = .unreachable
+                } else if let ended {
+                    self?.hangUp(ended)
+                }
+            }
+        }
+    }
+
+    private func hangUp(_ id: UUID) {
+        let own = outgoing && current == id
+        if current == id {
+            current = nil
+            ringTimeout?.cancel()
+        }
+        endBackgroundTask()
+        background = UIApplication.shared.beginBackgroundTask { [weak self] in self?.endBackgroundTask() }
+        Task {
+            if own { await calls.end() } else { await calls.end(callID: id) }
+            endBackgroundTask()
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard background != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(background)
+        background = .invalid
+    }
+
+    private func answer(_ id: UUID) {
+        Task {
+            guard await !calls.answer(id: id) else { return }
+            if current == id { current = nil }
+            reportEnded(id, .failed)
         }
     }
 
@@ -187,7 +228,6 @@ final class CallKitController: NSObject, CXProviderDelegate {
             try? await Task.sleep(for: .seconds(60))
             guard !Task.isCancelled, current == id else { return }
             finishUnanswered(id)
-            calls.abandonIncoming()
         }
     }
 
@@ -207,6 +247,15 @@ final class CallKitController: NSObject, CXProviderDelegate {
         UNUserNotificationCenter.current().add(request)
     }
 
+    private func finish(_ call: Call?, missed: Bool) {
+        if missed, let id = call?.id { notifyMissed(id) }
+        guard let id = current else { return }
+        if !outgoing, let ended = call?.id, ended != id { return }
+        ringTimeout?.cancel()
+        current = nil
+        reportEnded(id, missed ? .unanswered : .remoteEnded)
+    }
+
     private func handle(_ event: CallStore.Event) {
         guard usesCallKit else { return }
         switch event {
@@ -218,14 +267,12 @@ final class CallKitController: NSObject, CXProviderDelegate {
         case .connected:
             if outgoing, let current { provider.reportOutgoingCall(with: current, connectedAt: nil) }
         case let .ended(call, missed):
-            if missed, let id = call?.id { notifyMissed(id) }
-            guard let id = current else { return }
-            ringTimeout?.cancel()
-            current = nil
-            reportEnded(id, missed ? .unanswered : .remoteEnded)
+            finish(call, missed: missed)
         }
     }
+}
 
+extension CallKitController: CXProviderDelegate {
     nonisolated func providerDidReset(_: CXProvider) {
         MainActor.assumeIsolated {
             if let current { calls.markEnded(current) }
@@ -253,16 +300,14 @@ final class CallKitController: NSObject, CXProviderDelegate {
             ringTimeout?.cancel()
             prepareAudio()
             action.fulfill()
-            Task { await calls.answer(id: action.callUUID) }
+            answer(action.callUUID)
         }
     }
 
     nonisolated func provider(_: CXProvider, perform action: CXEndCallAction) {
         MainActor.assumeIsolated {
-            ringTimeout?.cancel()
-            if current == action.callUUID { current = nil }
             action.fulfill()
-            Task { await calls.end(callID: action.callUUID) }
+            hangUp(action.callUUID)
         }
     }
 
@@ -274,7 +319,10 @@ final class CallKitController: NSObject, CXProviderDelegate {
     }
 
     nonisolated func provider(_: CXProvider, didActivate _: AVAudioSession) {
-        try? AudioManager.shared.setEngineAvailability(.default)
+        let granted = AVAudioApplication.shared.recordPermission == .granted
+        try? AudioManager.shared.setEngineAvailability(
+            granted ? .default : AudioEngineAvailability(isInputAvailable: false, isOutputAvailable: true)
+        )
     }
 
     nonisolated func provider(_: CXProvider, didDeactivate _: AVAudioSession) {
