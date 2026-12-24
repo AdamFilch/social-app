@@ -13,15 +13,13 @@ struct SoundManageTests {
     private var ids: [UUID] { sounds.map(\.id) }
 
     @Test func reorderPutsUnknownSoundsFirst() {
-        let order = OutboxAction.ReorderSounds(senderId: UUID(), ids: [ids[2], ids[1]])
-
-        #expect(order.apply(to: ids) == [ids[0], ids[2], ids[1]])
+        #expect(OutboxAction.ReorderSounds.apply([ids[2], ids[1]], to: ids) == [ids[0], ids[2], ids[1]])
     }
 
     @Test func reorderIgnoresSoundsThatAreGone() {
-        let order = OutboxAction.ReorderSounds(senderId: UUID(), ids: [ids[1], UUID(), ids[0]])
+        let order = [ids[1], UUID(), ids[0]]
 
-        #expect(order.apply(to: [ids[0], ids[1]]) == [ids[1], ids[0]])
+        #expect(OutboxAction.ReorderSounds.apply(order, to: [ids[0], ids[1]]) == [ids[1], ids[0]])
     }
 
     @Test func queuedUpdateShowsOnItsSoundOnly() {

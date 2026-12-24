@@ -51,10 +51,6 @@ public final class OutboxAction {
         public let senderId: UUID
         public let ids: [UUID]
 
-        func apply(to current: [UUID]) -> [UUID] {
-            Self.apply(ids, to: current)
-        }
-
         static func apply(_ ids: [UUID], to current: [UUID]) -> [UUID] {
             var unranked = Set(current)
             let ranked = ids.filter { unranked.remove($0) != nil }
@@ -222,7 +218,8 @@ public final class Outbox {
             try await requireSignedIn(reorder.senderId)
             struct Row: Decodable { let id: UUID }
             let current: [Row] = try await client.from("sounds").select("id").order("position").execute().value
-            let ids = reorder.apply(to: current.map(\.id)).map { $0.uuidString.lowercased() }
+            let ranked = OutboxAction.ReorderSounds.apply(reorder.ids, to: current.map(\.id))
+            let ids = ranked.map { $0.uuidString.lowercased() }
             try await client.rpc("reorder_sounds", params: ["ordered_ids": ids]).execute()
         }
     }
