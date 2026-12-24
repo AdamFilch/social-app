@@ -181,11 +181,11 @@ No push arrives ─► A times out at 45 s ─► missed ─► B gets nothing u
 | AC8 | ⚠️ unverified | Device only. In-app Mute goes through `CXSetMutedCallAction` |
 | AC9 | ⚠️ partly verified | Simulator builds skip CallKit (D44, user decision): with 1A signed in on one simulator, a partner `start-call` showed the in-app "Partner is calling" sheet, Answer set the row `answered` and opened the in-call screen. Not run: two simulators each driven by UI, and the rest of [3] AC2-AC5 |
 | AC10 | ⚠️ unverified | `DeviceRegistrar` upserts `voip_token`, `apns_token` and `apns_env`; PushKit gives no token on a simulator |
-| AC11 | ✅ done | `xcodebuild` Debug build succeeded for `iPhone 17` and `generic/platform=iOS` (with `SWIFT_TREAT_WARNINGS_AS_ERRORS=NO`, see Needs attention) |
+| AC11 | ✅ done | `xcodebuild` Debug build succeeded for `iPhone 17` and `generic/platform=iOS` with warnings as errors |
 
 Open question (D45): `supabase-swift`'s default `KeychainLocalStorage` already sets `kSecAttrAccessibleAfterFirstUnlock`, so no custom `AuthLocalStorage` and no change to `Supabase.swift` was needed.
 
 ### Needs attention
 - Nothing for AC9 beyond what the table says; D44 now keeps the in-app sheet on simulator builds.
 - Run AC1-AC8 and AC10 on two iPhones after the Apple account, `Buttercup-Release.entitlements` merge and hosted deploy (open-items row 13). Debug entitlements have no `aps-environment` because a Personal Team can't sign it.
-- Local Xcode 27.2 promotes three existing warnings to errors under warnings-as-errors (`SettingsAvatarButton.swift` `@Entry`, two in `StickerCompositor.swift`); they are untouched by this PR and the build passed with the flag off.
+- On devices, also check: a late or repeated push for an ended call does not ring again, signing out stops the ringing, and a sound playing or a recording open when a call is answered does not silence the call.
