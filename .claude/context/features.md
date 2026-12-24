@@ -177,7 +177,7 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 
 ## 4. Sounds
 
-**Status:** Built (partial): the backend and the Sounds tab with playback ([22]); playing with the silent switch on is unchecked on a device. Recording outside calls ([23]) is built, but offline save, dark mode and a device mic are unchecked. Editing, deleting and reordering ([24]) are built, but the long-press menu against the drag, the emoji keyboard, VoiceOver, offline and dark mode are unchecked in the app. In-call sounds ([25]–[27]) aren't built.
+**Status:** Built (partial): the backend and the Sounds tab with playback ([22]); playing with the silent switch on is unchecked on a device. Recording outside calls ([23]) is built, but offline save, dark mode and a device mic are unchecked. Editing, deleting and reordering ([24]) are built, but the trimmed audio, VoiceOver, the menu-to-drag handover on a device and the mockup states in light and dark are unchecked. In-call sounds ([25]–[27]) aren't built.
 
 **What it does:** Keeps one shared soundboard per pair. A sound is a short clip (up to 10 s) with a title and an optional emoji. Both partners can play, rename, re-emoji, trim, reorder and delete every sound in the pair's library.
 
@@ -206,7 +206,8 @@ What the app does today, one entry per feature. Status words: **Built**, **Built
 **Code:** `supabase/migrations/20261107121844_sounds.sql` (table, RLS, trigger, `reorder_sounds`, bucket policies, publication), `supabase/seed.sql` (seed rows), `supabase/seed-sounds/` + `supabase/seed-sounds.sh` (seed files), `supabase/tests/database/sounds.test.sql` (pgTAP), `ButtercupKit/Sources/ButtercupKit/SoundsStore.swift` (`SoundRecord`, `sounds()`, `file(for:)`, `changes()`, App Group cache), `Buttercup/Sounds/` (`SoundsTab`, `SoundTile` + `RecordTile`, `SoundPlayer`, `SoundRecorder`, `RecordFlow`, `WaveformTrack`), `ButtercupKit/Sources/ButtercupKit/Outbox.swift` (`uploadSound`, `updateSound`, `deleteSound`, `reorderSounds`), `Buttercup/Sounds/EditSoundSheet.swift` + `SoundTrimmer.swift`, `Buttercup/ContentView.swift` (Sounds tab, the `changes()` subscription), `Buttercup/ButtercupApp.swift` (injects `SoundsStore`), `Buttercup/Assets.xcassets/PlayTint.colorset`. Spec: [design/specs/soundboard.md](../design/specs/soundboard.md), [prds/completed/21-sounds-backend.prd.md](../prds/completed/21-sounds-backend.prd.md), [prds/partial/22-sounds-tab.prd.md](../prds/partial/22-sounds-tab.prd.md), [prds/partial/24-edit-sounds.prd.md](../prds/partial/24-edit-sounds.prd.md).
 
 **Known gaps:**
-- Editing, reordering and in-call sounds are tickets [24]–[27].
+- In-call sounds are tickets [25]–[27].
+- [24] unverified: the trimmed audio by ear, VoiceOver Move earlier / later, the menu-to-drag handover on a device, a drag cancelled outside the grid, and mockup states 3, 4, 7 and 8 in light and dark.
 - [23] unverified: Save while offline (needs the Mac's Wi-Fi off), dark mode, the soft keyboard (the simulator had the hardware keyboard on), the VoiceOver announcements and focus, Reduce Motion, and mic levels on a device.
 - [22] AC3 unverified: playing with the silent switch on has only been checked in code (`.playback`), not on a device.
 - Orphan files (a row deleted but the file removal failed) aren't cleaned up.
