@@ -37,6 +37,7 @@ public final class CallStore: NSObject {
     public var videoStop: (() -> Void)?
     public var micBlocked: () -> Bool = { AVAudioApplication.shared.recordPermission == .denied }
 
+    var connect: @MainActor (Room, String, String) async throws -> Void = { try await $0.connect(url: $1, token: $2) }
     private let session: SessionStore
     private var room: Room?
     private var timeout: Task<Void, Never>?
@@ -265,7 +266,7 @@ extension CallStore {
         guard let token = response.token, let url = response.livekitUrl else { throw URLError(.badServerResponse) }
         let room = Room(delegate: self)
         self.room = room
-        try await room.connect(url: url, token: token)
+        try await connect(room, url, token)
         guard self.room === room else { return await room.disconnect() }
         micOn = micOn && !micBlocked()
         let wanted = micOn

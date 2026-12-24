@@ -4,7 +4,7 @@ import Testing
 
 extension SignedInTests {
     @Test func aDeclinedCallDoesNotRingAgain() async throws {
-        let store = try await CallStore(session: signedIn())
+        let store = try await callStore()
 
         await store.end(callID: callA)
         await store.resync()
@@ -14,50 +14,46 @@ extension SignedInTests {
     }
 
     @Test func answeringASecondCallDropsTheHeldOne() async throws {
-        let store = try await CallStore(session: signedIn())
-        let first = Task { await store.answer(id: callA) }
+        let store = try await callStore()
+        Task { await store.answer(id: callA) }
         await until { store.call?.id == callA }
 
-        let second = Task { await store.answer(id: callB) }
+        Task { await store.answer(id: callB) }
         await until { store.call?.id == callB }
 
         #expect(store.call?.id == callB)
         #expect(store.phase == .connecting)
         #expect(Server.sent("POST answer-call").count == 2)
-        first.cancel()
-        second.cancel()
     }
 
     @Test func answeringWhileStartingACallAnswersIt() async throws {
-        let store = try await CallStore(session: signedIn())
+        let store = try await callStore()
         Server.slow = ["start-call"]
         let starting = Task { await store.startCall(video: false) }
         await until { store.phase == .outgoing }
 
-        let answering = Task { await store.answer(id: callB) }
+        Task { await store.answer(id: callB) }
         await until { store.call?.id == callB }
         await starting.value
 
         #expect(store.call?.id == callB)
         #expect(store.phase == .connecting)
         #expect(Server.sent("POST end-call").isEmpty)
-        answering.cancel()
     }
 
     @Test func anAnswerThatCannotProceedSaysSo() async throws {
-        let store = try await CallStore(session: signedIn())
+        let store = try await callStore()
         Server.slow = ["answer-call"]
-        let first = Task { await store.answer(id: callA) }
+        Task { await store.answer(id: callA) }
         await until { store.phase == .connecting }
 
         let proceeded = await store.answer(id: callB)
 
         #expect(!proceeded)
-        first.cancel()
     }
 
     @Test func decliningAnotherCallKeepsTheHeldOne() async throws {
-        let store = try await CallStore(session: signedIn())
+        let store = try await callStore()
         await store.resync()
 
         await store.end(callID: callB)
@@ -67,7 +63,7 @@ extension SignedInTests {
     }
 
     @Test func cancellingBeforeACollidingCallReturnsStillShowsIt() async throws {
-        let store = try await CallStore(session: signedIn())
+        let store = try await callStore()
         Server.incoming = true
         Server.slow = ["start-call"]
         let starting = Task { await store.startCall(video: false) }
@@ -82,7 +78,7 @@ extension SignedInTests {
     }
 
     @Test func anAnswerOnAnotherPhoneStopsTheRinging() async throws {
-        let store = try await CallStore(session: signedIn())
+        let store = try await callStore()
         await store.resync()
         Server.status = "answered"
 
@@ -92,20 +88,19 @@ extension SignedInTests {
     }
 
     @Test func thisPhonesOwnAnsweredRowKeepsTheCall() async throws {
-        let store = try await CallStore(session: signedIn())
+        let store = try await callStore()
         await store.resync()
-        let answering = Task { await store.answer(id: callA) }
+        Task { await store.answer(id: callA) }
         await until { store.phase == .connecting }
         Server.status = "answered"
 
         await store.resync()
 
         #expect(store.phase == .connecting)
-        answering.cancel()
     }
 
     @Test func mutingBeforeTheCallConnectsIsRemembered() async throws {
-        let store = try await CallStore(session: signedIn())
+        let store = try await callStore()
         store.micBlocked = { false }
 
         await store.setMic(false)
@@ -114,7 +109,7 @@ extension SignedInTests {
     }
 
     @Test func aBlockedMicrophoneStaysOff() async throws {
-        let store = try await CallStore(session: signedIn())
+        let store = try await callStore()
         store.micBlocked = { true }
 
         await store.setMic(true)
