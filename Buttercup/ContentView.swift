@@ -21,6 +21,12 @@ enum AppTab: CaseIterable {
     }
 }
 
+private struct Toast: Equatable {
+    let message: String
+    let symbol: String
+    var failed = false
+}
+
 struct ContentView: View {
     @Environment(SessionStore.self) private var session
     @Environment(CallStore.self) private var calls
@@ -28,8 +34,9 @@ struct ContentView: View {
     @Environment(SoundsStore.self) private var sounds
     @State private var notesChanged = 0
     @State private var soundsChanged = 0
+    @State private var recordOpen = false
     @State private var selection: AppTab = .calling
-    @State private var toast: NoteSendResult?
+    @State private var toast: Toast?
     @State private var toastCount = 0
     @State private var openNotes: OpenNotes?
     @State private var showsSettings = false
@@ -45,7 +52,7 @@ struct ContentView: View {
                         case .notes:
                             NotesTab(onSent: showToast, open: $openNotes, notesChanged: notesChanged)
                         case .sounds:
-                            SoundsTab(soundsChanged: soundsChanged)
+                            SoundsTab(soundsChanged: soundsChanged, recordOpen: $recordOpen)
                         }
                     }
                     .toolbar(.hidden, for: .tabBar)
@@ -54,13 +61,10 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) {
             if let toast {
-                NoteToast(
-                    message: toastMessage(toast),
-                    symbol: toast == .online ? "checkmark" : "wifi.slash"
-                )
-                .padding(.bottom, 12)
-                .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { self.toast = nil } }
-                .transition(.opacity)
+                NoteToast(message: toast.message, symbol: toast.symbol)
+                    .padding(.bottom, 12)
+                    .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { self.toast = nil } }
+                    .transition(.opacity)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -89,7 +93,8 @@ struct ContentView: View {
         .onChange(of: calls.phase) { _, phase in
             if phase == .incoming { showsSettings = false }
         }
-        .accessibilityHidden(openNotes != nil)
+        .accessibilityHidden(openNotes != nil || recordOpen)
+        .overlay { RecordFlow(open: $recordOpen) }
         .overlay {
             DialogCard(isPresented: Binding(get: { openNotes != nil }, set: { if !$0 { openNotes = nil } })) {
                 if let open = openNotes {
@@ -100,7 +105,12 @@ struct ContentView: View {
                 }
             }
         }
-        .sensoryFeedback(.success, trigger: toastCount)
+        .sensoryFeedback(trigger: toastCount) { _, _ in toast?.failed == true ? .error : .success }
+        .onChange(of: sounds.uploadFailed, initial: true) { _, failed in
+            guard failed else { return }
+            sounds.uploadFailed = false
+            show(Toast(message: "Couldn't send your sound", symbol: "exclamationmark.circle", failed: true))
+        }
         .task(id: toastCount) {
             guard toast != nil else { return }
             try? await Task.sleep(for: .seconds(2.65))
@@ -128,14 +138,16 @@ struct ContentView: View {
         .task { for await _ in sounds.changes() { soundsChanged += 1 } }
     }
 
-    private func toastMessage(_ result: NoteSendResult) -> String {
-        result == .online ? "Sent to \(session.partner?.displayName ?? "")" : "Sends when you're back online"
+    private func showToast(_ result: NoteSendResult) {
+        show(result == .online
+            ? Toast(message: "Sent to \(session.partner?.displayName ?? "")", symbol: "checkmark")
+            : Toast(message: "Sends when you're back online", symbol: "wifi.slash"))
     }
 
-    private func showToast(_ result: NoteSendResult) {
-        withAnimation(.easeOut(duration: 0.15)) { toast = result }
+    private func show(_ new: Toast) {
+        withAnimation(.easeOut(duration: 0.15)) { toast = new }
         toastCount += 1
-        AccessibilityNotification.Announcement(toastMessage(result)).post()
+        AccessibilityNotification.Announcement(new.message).post()
     }
 
     private var failureMessage: String {
