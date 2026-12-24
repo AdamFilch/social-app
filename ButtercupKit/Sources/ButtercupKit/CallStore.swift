@@ -36,6 +36,7 @@ public final class CallStore: NSObject {
     private var timeout: Task<Void, Never>?
     private var listening = false
     private var reconnecting = false
+    @ObservationIgnored private var endedIDs: Set<UUID> = []
 
     public init(session: SessionStore) {
         self.session = session
@@ -112,6 +113,7 @@ public final class CallStore: NSObject {
             call = response.call
             try await join(response, camera: response.call.isVideo)
         } catch where errorCode(error) == "call_not_ringing" {
+            markEnded(id)
             leave()
         } catch {
             await fail(error)
@@ -136,6 +138,7 @@ public final class CallStore: NSObject {
     }
 
     public func end(callID: UUID) async {
+        markEnded(callID)
         guard phase == .idle else { return await end() }
         _ = try? await invoke("end-call", ["call_id": callID.uuidString, "reason": "declined"])
         await loadHistory()
@@ -188,7 +191,7 @@ public final class CallStore: NSObject {
     }
 
     private func apply(_ row: Call) async {
-        if row.status == "ringing", row.calleeId == session.me?.id,
+        if row.status == "ringing", row.calleeId == session.me?.id, !hasEnded(row.id),
            phase == .idle || (phase == .outgoing && call == nil)
         {
             call = row
@@ -252,6 +255,7 @@ public final class CallStore: NSObject {
         let room = room
         self.room = nil
         let ended = call
+        if let ended { markEnded(ended.id) }
         call = nil
         phase = .idle
         connectedAt = nil
@@ -270,6 +274,12 @@ public final class CallStore: NSObject {
         failure = errorCode(error) == "busy" ? .busy : .unreachable
         await end()
     }
+}
+
+extension CallStore {
+    public func markEnded(_ id: UUID) { endedIDs.insert(id) }
+
+    public func hasEnded(_ id: UUID) -> Bool { endedIDs.contains(id) }
 
     private func invoke(_ name: String, _ body: [String: String]) async throws -> Response {
         try await session.client.functions.invoke(name, options: .init(body: body), decoder: AnyJSON.decoder)
@@ -279,11 +289,10 @@ public final class CallStore: NSObject {
         guard case let FunctionsError.httpError(_, data) = error else { return nil }
         return try? JSONDecoder().decode(ErrorBody.self, from: data).error
     }
-}
 
-extension CallStore {
     private func endStale(_ call: Call, reason: String) async {
         guard phase == .idle else { return }
+        markEnded(call.id)
         _ = try? await invoke("end-call", ["call_id": call.id.uuidString, "reason": reason])
     }
 

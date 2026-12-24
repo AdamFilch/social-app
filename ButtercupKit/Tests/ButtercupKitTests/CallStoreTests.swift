@@ -66,6 +66,7 @@ struct CallStoreTests {
 
         #expect(store.phase == .idle)
         #expect(store.failure == nil)
+        #expect(store.hasEnded(id))
         #expect(Stub.paths == ["answer-call", "end-call"])
         #expect(Stub.bodies.last?.contains("\"ended\"") == true)
     }
