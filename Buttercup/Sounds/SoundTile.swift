@@ -27,6 +27,7 @@ struct SoundTile: View {
             }
             .padding(EdgeInsets(top: 10, leading: 12, bottom: 11, trailing: 12))
             .frame(maxWidth: .infinity, minHeight: 108, maxHeight: .infinity, alignment: .leading)
+            .opacity(slot ? 0 : 1)
             .background(alignment: .leading) {
                 GeometryReader { proxy in
                     if let progress {
