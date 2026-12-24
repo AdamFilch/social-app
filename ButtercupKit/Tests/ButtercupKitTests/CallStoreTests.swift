@@ -62,7 +62,7 @@ struct CallStoreTests {
         let answering = Task { await store.answer(id: id) }
         while store.phase != .connecting { await Task.yield() }
         await store.end()
-        await answering.value
+        _ = await answering.value
 
         #expect(store.phase == .idle)
         #expect(store.failure == nil)

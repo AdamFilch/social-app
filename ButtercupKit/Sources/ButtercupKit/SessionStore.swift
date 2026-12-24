@@ -70,7 +70,8 @@ public final class SessionStore {
     public var prefill: String?
     public var celebration: PairCelebration?
     public var linkWhilePaired = false
-    @ObservationIgnored var beforeSignOut: (@MainActor () async -> Void)?
+    @ObservationIgnored var beforeSignOut: [@MainActor () async -> Void] = []
+    public private(set) var signingOut = false
     public private(set) var previewing = false
     public private(set) var accepting = false
     private var restoredHint: Bool?
@@ -262,13 +263,19 @@ public final class SessionStore {
     }
 
     public func signOut() async {
+        guard !signingOut else { return }
+        signingOut = true
+        defer { signingOut = false }
         pendingInviteCode = nil
         pendingPreview = nil
         celebration = nil
         inviteError = nil
         prefill = nil
-        await beforeSignOut?()
-        try? await client.auth.signOut()
+        for step in beforeSignOut {
+            await step()
+        }
+        let client = client
+        await giveUp(after: .seconds(5)) { try? await client.auth.signOut() }
         await refresh()
     }
 

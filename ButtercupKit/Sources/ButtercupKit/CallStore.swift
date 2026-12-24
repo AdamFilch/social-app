@@ -1,3 +1,4 @@
+import AVFAudio
 import Foundation
 @_exported import LiveKit
 import Observation
@@ -13,7 +14,11 @@ public final class CallStore: NSObject {
         case unreachable, busy
     }
 
-    public private(set) var phase: Phase = .idle
+    public private(set) static var holdsAudioSession = false
+    public private(set) var phase: Phase = .idle {
+        didSet { Self.holdsAudioSession = phase != .idle && phase != .incoming }
+    }
+
     public private(set) var call: Call?
     public private(set) var history: [Call]?
     public private(set) var connectedAt: Date?
@@ -30,6 +35,7 @@ public final class CallStore: NSObject {
     public var onEvent: (@MainActor (Event) -> Void)?
     public var videoSource: ((BufferCapturer) -> Void)?
     public var videoStop: (() -> Void)?
+    public var micBlocked: () -> Bool = { AVAudioApplication.shared.recordPermission == .denied }
 
     private let session: SessionStore
     private var room: Room?
@@ -40,6 +46,8 @@ public final class CallStore: NSObject {
 
     public init(session: SessionStore) {
         self.session = session
+        super.init()
+        session.beforeSignOut.append { [weak self] in await self?.hangUpForSignOut() }
     }
 
     public func listen() async {
@@ -82,42 +90,57 @@ public final class CallStore: NSObject {
     public func startCall(video: Bool) async {
         guard phase == .idle else { return }
         phase = .outgoing
+        let response: Response
         do {
-            let response = try await invoke("start-call", ["kind": video ? "video" : "audio"])
-            guard phase == .outgoing, call == nil else { return await endStale(response.call, reason: "cancelled") }
-            call = response.call
-            if response.incoming == true {
-                phase = .incoming
-                onEvent?(.incoming(response.call))
-                return
-            }
-            onEvent?(.outgoing(response.call))
-            timeout = Task {
-                try? await Task.sleep(for: .seconds(45))
-                guard !Task.isCancelled, phase == .outgoing else { return }
-                timeout = nil
-                await end("missed")
-            }
+            response = try await invoke("start-call", ["kind": video ? "video" : "audio"])
+        } catch {
+            if phase == .outgoing, call == nil { await fail(error) }
+            return
+        }
+        if response.incoming == true {
+            await apply(response.call)
+            if phase == .outgoing, call == nil { leave() }
+            return
+        }
+        guard phase == .outgoing, call == nil else { return await endStale(response.call, reason: "cancelled") }
+        call = response.call
+        onEvent?(.outgoing(response.call))
+        timeout = Task {
+            try? await Task.sleep(for: .seconds(45))
+            guard !Task.isCancelled, phase == .outgoing else { return }
+            timeout = nil
+            await end("missed")
+        }
+        do {
             try await join(response, camera: video)
         } catch {
-            await fail(error)
+            if call?.id == response.call.id { await fail(error) }
         }
     }
 
-    public func answer(id: UUID) async {
-        guard phase == .incoming || phase == .idle else { return }
+    @discardableResult
+    public func answer(id: UUID) async -> Bool {
+        if let call, call.id != id { leave() }
+        guard phase == .idle || phase == .incoming || (phase == .outgoing && call == nil) else { return call?.id == id }
         phase = .connecting
         do {
             let response = try await invoke("answer-call", ["call_id": id.uuidString])
-            guard phase == .connecting else { return await endStale(response.call, reason: "ended") }
+            guard phase == .connecting else {
+                await endStale(response.call, reason: "ended")
+                return true
+            }
             call = response.call
             try await join(response, camera: response.call.isVideo)
-        } catch where errorCode(error) == "call_not_ringing" {
-            markEnded(id)
-            leave()
         } catch {
-            await fail(error)
+            guard call?.id == id || (call == nil && phase == .connecting) else { return true }
+            if errorCode(error) == "call_not_ringing" {
+                markEnded(id)
+                leave()
+            } else {
+                await fail(error)
+            }
         }
+        return true
     }
 
     public func end(_ reason: String? = nil) async {
@@ -132,14 +155,14 @@ public final class CallStore: NSObject {
         do {
             _ = try await invoke("end-call", ["call_id": call.id.uuidString, "reason": reason])
         } catch {
-            failure = .unreachable
+            if !Task.isCancelled { failure = .unreachable }
         }
         await loadHistory()
     }
 
     public func end(callID: UUID) async {
         markEnded(callID)
-        guard phase == .idle else { return await end() }
+        if call?.id == callID || (call == nil && phase == .connecting) { return await end() }
         _ = try? await invoke("end-call", ["call_id": callID.uuidString, "reason": "declined"])
         await loadHistory()
     }
@@ -147,10 +170,10 @@ public final class CallStore: NSObject {
     public func abandonIncoming() { if phase == .incoming { leave() } }
 
     public func setMic(_ enabled: Bool) async {
+        micOn = enabled && !micBlocked()
         guard let room else { return }
         do {
-            try await room.localParticipant.setMicrophone(enabled: enabled)
-            micOn = enabled
+            try await room.localParticipant.setMicrophone(enabled: micOn)
         } catch {
             micOn = false
         }
@@ -203,6 +226,8 @@ public final class CallStore: NSObject {
             call = row
             if !row.isActive {
                 leave(missed: phase == .incoming && row.endedUnanswered)
+            } else if row.status == "answered", phase == .incoming {
+                leave()
             } else if row.status == "answered", phase == .outgoing {
                 phase = .connecting
                 sync()
@@ -211,14 +236,42 @@ public final class CallStore: NSObject {
         if !row.isActive { await loadHistory() }
     }
 
+    private func fail(_ error: Error) async {
+        failure = errorCode(error) == "busy" ? .busy : .unreachable
+        await end()
+    }
+}
+
+extension CallStore {
+    public func markEnded(_ id: UUID) { endedIDs.insert(id) }
+
+    public func hasEnded(_ id: UUID) -> Bool { endedIDs.contains(id) }
+
+    private func hangUpForSignOut() async {
+        await giveUp(after: .seconds(5)) { await self.end() }
+        failure = nil
+    }
+
+    private func invoke(_ name: String, _ body: [String: String]) async throws -> Response {
+        try await session.client.functions.invoke(name, options: .init(body: body), decoder: AnyJSON.decoder)
+    }
+
+    private func errorCode(_ error: Error) -> String? {
+        guard case let FunctionsError.httpError(_, data) = error else { return nil }
+        return try? JSONDecoder().decode(ErrorBody.self, from: data).error
+    }
+
     private func join(_ response: Response, camera: Bool) async throws {
         guard let token = response.token, let url = response.livekitUrl else { throw URLError(.badServerResponse) }
         let room = Room(delegate: self)
         self.room = room
         try await room.connect(url: url, token: token)
         guard self.room === room else { return await room.disconnect() }
+        micOn = micOn && !micBlocked()
+        let wanted = micOn
         do {
-            try await room.localParticipant.setMicrophone(enabled: true)
+            try await room.localParticipant.setMicrophone(enabled: wanted)
+            if micOn != wanted { try await room.localParticipant.setMicrophone(enabled: micOn) }
         } catch {
             micOn = false
         }
@@ -268,26 +321,6 @@ public final class CallStore: NSObject {
         videoStop?()
         if let room { Task { await room.disconnect() } }
         onEvent?(.ended(ended, missed: missed))
-    }
-
-    private func fail(_ error: Error) async {
-        failure = errorCode(error) == "busy" ? .busy : .unreachable
-        await end()
-    }
-}
-
-extension CallStore {
-    public func markEnded(_ id: UUID) { endedIDs.insert(id) }
-
-    public func hasEnded(_ id: UUID) -> Bool { endedIDs.contains(id) }
-
-    private func invoke(_ name: String, _ body: [String: String]) async throws -> Response {
-        try await session.client.functions.invoke(name, options: .init(body: body), decoder: AnyJSON.decoder)
-    }
-
-    private func errorCode(_ error: Error) -> String? {
-        guard case let FunctionsError.httpError(_, data) = error else { return nil }
-        return try? JSONDecoder().decode(ErrorBody.self, from: data).error
     }
 
     private func endStale(_ call: Call, reason: String) async {

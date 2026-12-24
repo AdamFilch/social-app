@@ -14,6 +14,8 @@ private struct Row: Encodable {
 
 @MainActor
 public final class DeviceRegistrar {
+    static let tokenKey = "registeredApnsToken"
+
     private let session: SessionStore
     private let env: String
     private var apnsToken: String?
@@ -22,7 +24,7 @@ public final class DeviceRegistrar {
     public init(session: SessionStore, production: Bool) {
         self.session = session
         env = production ? "production" : "sandbox"
-        session.beforeSignOut = { [weak self] in await self?.remove() }
+        session.beforeSignOut.append { [weak self] in await self?.remove() }
     }
 
     public func set(apns: String? = nil, voip: String? = nil) async {
@@ -32,24 +34,23 @@ public final class DeviceRegistrar {
     }
 
     public func upload() async {
-        guard let apnsToken, let voipToken, let userID = session.me?.id else { return }
+        guard !session.signingOut, let apnsToken, let voipToken, let userID = session.me?.id else { return }
         let row = Row(userId: userID, apnsToken: apnsToken, voipToken: voipToken, apnsEnv: env)
-        _ = try? await session.client.from("devices").upsert(row, onConflict: "user_id,apns_token").execute()
+        do {
+            try await session.client.from("devices").upsert(row, onConflict: "user_id,apns_token").execute()
+            UserDefaults.standard.set(apnsToken, forKey: Self.tokenKey)
+        } catch {}
     }
 
     private func remove() async {
-        guard let apnsToken, let userID = session.me?.id else { return }
-        let delete = Task {
-            _ = try? await session.client.from("devices").delete()
+        guard let token = apnsToken ?? UserDefaults.standard.string(forKey: Self.tokenKey),
+              let userID = session.me?.id else { return }
+        let client = session.client
+        await giveUp(after: .seconds(5)) {
+            _ = try? await client.from("devices").delete()
                 .eq("user_id", value: userID)
-                .eq("apns_token", value: apnsToken)
+                .eq("apns_token", value: token)
                 .execute()
         }
-        let limit = Task {
-            try? await Task.sleep(for: .seconds(5))
-            delete.cancel()
-        }
-        await delete.value
-        limit.cancel()
     }
 }
