@@ -13,6 +13,7 @@ struct SoundsTab: View {
     @State private var editing: SoundRecord?
     @State private var dragging: UUID?
     @State private var dragLive = false
+    @State private var dragProviders = 0
     @State private var player = SoundPlayer()
     @State private var refresh = 0
 
@@ -92,6 +93,7 @@ struct SoundsTab: View {
             dragLive = false
             dragging = sound.id
             let provider = DragProvider(object: sound.id.uuidString as NSString)
+            dragProviders += 1
             provider.onEnd = endDrag
             return provider
         } preview: {
@@ -120,7 +122,8 @@ struct SoundsTab: View {
     }
 
     private func endDrag() {
-        guard dragging != nil else { return }
+        dragProviders -= 1
+        guard dragProviders == 0, dragging != nil else { return }
         dragging = nil
         dragLive = false
         if let rows = store.all { withAnimation(.easeOut(duration: 0.2)) { sounds = rows } }
