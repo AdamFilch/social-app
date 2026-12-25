@@ -48,6 +48,7 @@ Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and mo
 | A2 | Trigger order on `sounds` | `sounds_pair_id` fires before `sounds_set_position` (alphabetical: `p` before `s`) | `set_sound_position` reads `pair_id` | Claude — from the architecture |
 | A3 | Storage `sounds` delete policy | Unchanged (own or partner's folder via `is_paired_with`) | The outbox deletes the row before the file | Claude — from the architecture |
 | A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 until [44] gives the tested size | The architecture's stated default | Claude — straightforward |
+| [43] | Cron authentication | A secret key on `apikey`, `verify_jwt = false`, and the function compares the key itself. See [Scheduled job](#scheduled-job-new) | The legacy `service_role` key is [being retired](https://supabase.com/docs/guides/getting-started/api-keys), and `verify_jwt` also lets the `anon` key through | Claude — from the [43] spike |
 | [42] D3 | Signed URL minted while paired | Accepted: it keeps working after the pair ends. No extra work here | The app creates no signed links, an ex could already have saved the files, and the 7-day purge removes them | User |
 
 ## Overview
@@ -150,7 +151,133 @@ Why each part is there:
 A file has no row if its row was deleted and the removal failed, or if it was uploaded and its row was never inserted. Either way it stays readable by the folder's owner and by whoever is their partner later, a new one included, and the purge never finds it (open item 44).
 
 ### Scheduled job (**new**)
-`purge-ended-pairs`, daily: `net.http_post` (`pg_net`) to the Edge Function, using the project URL and a service key read from Vault.
+`purge-ended-pairs`, daily: `pg_cron` calls the Edge Function with `net.http_post` (`pg_net`), reading the project URL and a secret key (`sb_secret_...`) from Vault. The [43] spike ran the text below on the local stack (CLI 2.121.0, `pg_net` 0.20.4, Docker Desktop on macOS). Nothing was run on hosted or on Linux.
+
+#### Migration
+On the local stack `pg_net` is not installed today; `pg_cron` and Vault already are. The migration holds no URL and no key.
+
+```sql
+create extension if not exists pg_net with schema extensions;
+
+select cron.schedule('purge-ended-pairs', '47 3 * * *', $$
+  select net.http_post(
+    url := s.url || '/functions/v1/purge-ended-pairs',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'apikey', s.key),
+    timeout_milliseconds := 150000
+  )
+  from (
+    select
+      max(decrypted_secret) filter (where name = 'project_url') as url,
+      max(decrypted_secret) filter (where name = 'secret_key') as key
+    from vault.decrypted_secrets
+  ) s
+  where s.url is not null and s.key is not null
+$$);
+```
+
+#### Function config and caller check
+Add to `supabase/config.toml`, then restart `supabase functions serve`:
+
+```toml
+[functions.purge-ended-pairs]
+verify_jwt = false
+```
+
+The function's own check is then the only thing that protects it, so it comes before any work. `serve()` in `_shared/supabase.ts` cannot be used, because it requires a signed-in user.
+
+```ts
+const secretKey = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!).default;
+
+Deno.serve((req) => {
+  if (req.headers.get("apikey") !== secretKey) {
+    return Response.json({ error: "unauthorized" }, { status: 401 });
+  }
+  return Response.json({ purged: 0 });
+});
+```
+
+The last line stands in for the purge. With this code, no key, the `anon` key, the publishable key, the legacy `service_role` key, a wrong secret key and the right secret key sent as `Authorization: Bearer` all get 401. Only the secret key on `apikey` gets 200.
+
+`verify_jwt` cannot do this job. Measured with a function that only reported its headers:
+
+| Request | `verify_jwt` on (local) | `verify_jwt` off (local) |
+|---|---|---|
+| No key | 401 | reaches the function |
+| Legacy `anon` or `service_role` key, on `Authorization: Bearer` or `apikey` | reaches the function | reaches the function |
+| Publishable or secret key on `apikey` | reaches the function | reaches the function |
+| Publishable or secret key on `Authorization: Bearer` | 401 | reaches the function |
+| Wrong or garbage value in either header | 401 | reaches the function |
+
+With the check on, the `anon` key, which ships in the app, still passes. Hosted differs in one row: the [docs](https://supabase.com/docs/guides/functions/auth-headers) say it accepts `sb_` keys on either header. The same page says to send them on `apikey`, and the [docs for service calls](https://supabase.com/docs/guides/functions/auth#service-to-service-calls) say to turn `verify_jwt` off.
+
+#### URL
+`project_url` differs between the two stacks, which is why it lives in Vault.
+
+| Stack | `project_url` | Notes |
+|---|---|---|
+| Local, and CI (not run there) | `http://api.supabase.internal:8000` | A fixed network alias of the Kong container in the CLI source, so it does not depend on `project_id`, Docker Desktop or the `[api]` port. `http://kong:8000` is the other fixed alias and also worked |
+| Hosted | `https://nxqcwchrigseounzkvvz.supabase.co` | The project URL, the same as the Release `SUPABASE_URL` |
+
+Also reached the function locally: `http://host.docker.internal:54321` (Docker Desktop resolves the name; the CLI source adds it on Linux, not run; depends on the port) and `http://supabase_kong_buttercup:8000` (depends on `project_id`). `http://127.0.0.1:54321` does not work from the database container.
+
+#### Vault, local
+Run from the repo root after every `supabase db reset`, which removes the secrets. Elsewhere `supabase status` finds no key, and the block says so instead of storing an empty one:
+
+```bash
+eval "$(supabase status -o env 2>/dev/null | grep '^SECRET_KEY=')"
+if [ -z "$SECRET_KEY" ]; then echo 'No key: run from the repo root with the stack up'; else
+docker exec -i supabase_db_buttercup psql -U postgres -v ON_ERROR_STOP=1 -v key="$SECRET_KEY" <<'SQL'
+select vault.create_secret('http://api.supabase.internal:8000', 'project_url');
+select vault.create_secret(:'key', 'secret_key');
+SQL
+fi
+```
+
+Secret names are unique, so a second `create_secret` fails. To change a value, use `select vault.update_secret(id, '<new value>') from vault.secrets where name = 'secret_key';`.
+
+#### Vault and deploy, hosted
+Not run. From the docs:
+
+1. In **Settings > API Keys**, copy the secret key named `default`, creating one if the project has none.
+2. In the SQL Editor (or the dashboard's Vault page):
+
+   ```sql
+   select vault.create_secret('https://nxqcwchrigseounzkvvz.supabase.co', 'project_url');
+   select vault.create_secret('<the default secret key>', 'secret_key');
+   ```
+3. `supabase functions deploy purge-ended-pairs`, then `supabase db push`.
+
+Hosted functions get `SUPABASE_SECRET_KEYS` [by default](https://supabase.com/docs/guides/functions/secrets), so no `supabase secrets set` is needed.
+
+#### When a secret is missing
+With either secret missing (for example right after `supabase db reset`), the job queues nothing. `cron.job_run_details` shows `succeeded` with `return_message` `0 rows`; a run that queued a request shows `1 row`.
+
+Keep the `where` clause. Without it, a missing `project_url` makes `net.http_post` fail on a not-null constraint, and Postgres writes the failing row, **secret key included**, into `cron.job_run_details.return_message` and the database log. The spike reproduced this.
+
+#### Running it and seeing failures
+To run the job's command once, without waiting for the schedule:
+
+```sql
+do $$ begin execute (select command from cron.job where jobname = 'purge-ended-pairs'); end $$;
+```
+
+A few seconds later, read the result:
+
+```sql
+select id, status_code, timed_out, error_msg, content from net._http_response order by id desc limit 5;
+select status, return_message, start_time from cron.job_run_details
+where jobid = (select jobid from cron.job where jobname = 'purge-ended-pairs')
+order by start_time desc limit 5;
+```
+
+- `net.http_post` is asynchronous. It queues a row and returns an id, and the request is sent only after the transaction commits.
+- `succeeded` with `1 row` in `cron.job_run_details` means the request was queued, not that the purge worked. A 401, a 404, an unknown host and a timeout show up only in `net._http_response` (and, on hosted, in the function's logs).
+- Responses are kept for [6 hours](https://supabase.com/docs/guides/database/extensions/pg_net) and the table is unlogged.
+- The default timeout is 5000 ms in 0.20.4 (the docs page says 2000). After a timeout the row has `timed_out = true` and no status, while the local function carried on and finished. The job sets 150000, the hosted [request idle timeout](https://supabase.com/docs/guides/functions/limits).
+- A request queued while a slow one was in flight was sent only after the slow one finished. Nothing else in the repo uses `pg_net` today.
+- The key sits in `net.http_request_queue` until it is sent, and Supabase [says](https://supabase.com/kb/troubleshooting/database-roles-can-read-request-headers-queued-by-pg_net-ad6357) to treat it as readable by every role that can connect to the database. Locally `anon` and `authenticated` hold `select` on the table but not on `vault.decrypted_secrets`, and the Data API does not expose the `net` schema (406). Keep it that way.
+
+Hosted plan: the docs pages for `pg_cron`, `pg_net` and Vault name no plan requirement, but this was not checked against the project (open item 2). Free projects are [paused after a week of inactivity](https://supabase.com/pricing); a paused project should be expected to run no jobs.
 
 ## Writers
 ### 1. Purge ended pairs → `purge-ended-pairs` Edge Function
@@ -159,7 +286,7 @@ A file has no row if its row was deleted and the removal failed, or if it was up
 **Trigger:** the daily cron.
 
 **What it does:**
-1. Rejects any caller that isn't the service key.
+1. Rejects any caller that doesn't send the secret key on `apikey` ([Function config and caller check](#function-config-and-caller-check)).
 2. Picks up to 20 pairs with `ended_at < now() - interval '7 days'`.
 3. For each: collects `notes.image_path` and `sounds.audio_path` by `pair_id`, removes them with `storage.from(bucket).remove(paths)` in chunks, then runs `delete from pairs where id = $1 and ended_at < now() - interval '7 days'`.
 4. Returns `{purged: n}`.
@@ -189,6 +316,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 | `supabase/functions/purge-ended-pairs/index.ts` | **new** |
 | `supabase/functions/start-call/index.ts` | writes `pair_id` |
 | `supabase/functions/_shared/` | storage-remove helper, shared with [32] |
+| `supabase/config.toml` | `verify_jwt = false` for `purge-ended-pairs` |
 | `supabase/seed.sql`, `supabase/tests/database/*.sql`, `supabase/functions/tests/` | backfill and cases |
 
 ---
@@ -205,7 +333,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 - [ ] AC9: `supabase db reset && supabase test db && supabase db lint` and the function tests pass.
 
 ## Required Changes
-- **Spike answers**: build with the answers recorded by [42] (storage read policy text), [43] (`pg_net` URL and Vault steps) and [44] (chunk size).
+- **Spike answers**: build with the answers recorded by [42] (storage read policy text), [43] ([scheduled job](#scheduled-job-new): migration, config, caller check, Vault steps) and [44] (chunk size).
 - **Migration**: [Data Model](#data-model).
 - **Edge Functions**: [Writers](#writers).
 - **Tests**: pgTAP and Deno for paired, partner, stranger and ex. For storage also cover: the ex cannot read their own uploads; a note insert by a caller who is in a new pair (an unpaired one gets `not_paired` first), with their own old path under a new id or with an ex's path, fails with `23514`; `anon` cannot execute `has_hidden_row`; neither a new partner nor the owner can delete a hidden old-pair file; a partner can remove a sound file after deleting its row; and an upload with no row yet succeeds.
@@ -215,7 +343,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 - **Closes known gaps**: none quoted yet.
 
 ## Open Questions
-- [ ] Blocked by [43] (`pg_net` and Vault setup) and [44] (`storage.remove` limit). Build starts once they are answered. [42] is answered: see [Storage read policies](#storage-read-policies).
+- [ ] Blocked by [44] (`storage.remove` limit). Build starts once it is answered. [42] is answered: see [Storage read policies](#storage-read-policies). [43] is answered: see [Scheduled job](#scheduled-job-new).
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |

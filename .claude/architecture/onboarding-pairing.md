@@ -309,7 +309,7 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 | Job | Schedule | Does |
 |---|---|---|
 | `purge-pairing-leftovers` | daily | SQL: deletes `pair_code_attempts` older than 1 day, and `pair_invites` that expired more than 1 day ago |
-| `purge-ended-pairs` | daily | `net.http_post` (`pg_net`) to the Edge Function `purge-ended-pairs`, using the project URL and a service key read from Vault |
+| `purge-ended-pairs` | daily | `net.http_post` (`pg_net`) to the Edge Function `purge-ended-pairs`, using the project URL and a secret key read from Vault |
 
 ## Services and APIs
 
@@ -354,7 +354,7 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 | Function | Status | Detail |
 |---|---|---|
 | `start-call` | changed | Pair lookup adds `.is("ended_at", null)` and selects `id`. The insert adds `pair_id`. It still returns 403 `not_paired` |
-| `purge-ended-pairs` | new | Service role. Picks up to 20 pairs with `ended_at < now() - 7 days`. For each pair: it collects `notes.image_path` and `sounds.audio_path` by `pair_id`, removes them with `storage.from(bucket).remove(paths)` in chunks, then runs `delete from pairs where id = $1 and ended_at < now() - interval '7 days'`, which cascades to notes, favourites, sounds and calls. Deleting a file that's already gone is harmless, so a crashed run is simply retried the next day. It rejects any caller that isn't the service key. Returns `{purged: n}` |
+| `purge-ended-pairs` | new | Service role. Picks up to 20 pairs with `ended_at < now() - 7 days`. For each pair: it collects `notes.image_path` and `sounds.audio_path` by `pair_id`, removes them with `storage.from(bucket).remove(paths)` in chunks, then runs `delete from pairs where id = $1 and ended_at < now() - interval '7 days'`, which cascades to notes, favourites, sounds and calls. Deleting a file that's already gone is harmless, so a crashed run is simply retried the next day. It rejects any caller that doesn't send the secret key on `apikey`. Returns `{purged: n}` |
 
 ### Swift (`ButtercupKit`)
 
@@ -467,7 +467,7 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 | Storage policies with `exists` against `public.notes` / `public.sounds` might not apply the table RLS the way expected | **Answered by the [42] spike.** Table RLS does apply inside `exists`, but the draft (own folder, or `exists`) still failed: the ex kept reading their own uploads, a crafted `notes.image_path` re-opened an old file, and the partner could not remove a sound file after deleting its row. With the revised text in [34] Data Model (folder rule, `has_hidden_row`, and a `check` on `image_path`): partner yes, stranger no, ex no for files that have a row, ex after re-pair within 7 days yes. No pair-folder rule is needed |
 | A signed URL minted before leaving keeps working until it expires. Storage does not check RLS again, and the requester chooses the expiry | Accepted ([42] D3, user): the app creates no signed links, an ex could already have saved the files, and the 7-day purge removes them |
 | A file with no row (removal failed after the row was deleted, or uploaded and the row never inserted) is readable by its folder's owner and by their later partner, a new one included, and the purge never finds it | Open: [open-items.md](../open-items.md) row 44 |
-| `pg_net` reaching `functions serve` from the local DB container, and the Vault secret setup locally and hosted | TBD — needs validation by a local run (URL `http://host.docker.internal:54321/functions/v1/purge-ended-pairs` or the internal Kong host) |
+| `pg_net` reaching `functions serve` from the local DB container, and the Vault secret setup locally and hosted | Answered locally by [43]: the job reads `project_url` (local `http://api.supabase.internal:8000`, hosted the project URL) and `secret_key` (an `sb_secret_` key sent on `apikey`) from Vault; the function runs with `verify_jwt = false` and checks the key itself. Hosted steps are from the docs and not yet run ([open-items.md](../open-items.md) row 5). Steps in [34](../prds/34-pair-scoping-and-purge.prd.md#scheduled-job-new) |
 | `storage.remove` limit on paths per call | TBD — needs validation against the Storage API. Chunks of 100 until confirmed |
 | Realtime only delivers rows the user can read after commit, so the partner may not receive the `ended` call update from `leave_pair` | The leaver's app ends the call and leaves the LiveKit room first. The partner's `CallStore` already ends the call when the remote participant leaves |
 | Restore first shows the tabs for a moment, then the Pair screen, after the partner left | Accepted. The banner explains it |
