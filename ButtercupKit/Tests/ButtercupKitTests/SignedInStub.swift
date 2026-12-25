@@ -6,6 +6,7 @@ import Testing
 
 let firstUser = "11111111-1111-1111-1111-111111111111"
 let secondUser = "22222222-2222-2222-2222-222222222222"
+let thirdUser = "99999999-9999-9999-9999-999999999999"
 let callA = UUID()
 let callB = UUID()
 
@@ -33,6 +34,9 @@ class Server: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var status = "ringing"
     nonisolated(unsafe) static var incoming = false
     nonisolated(unsafe) static var paired = false
+    nonisolated(unsafe) static var partner = secondUser
+    nonisolated(unsafe) static var blank = false
+    nonisolated(unsafe) static var notPaired = false
     nonisolated(unsafe) static var failing: [String: Int] = [:]
     nonisolated(unsafe) static var paths: [String] = []
 
@@ -49,6 +53,9 @@ class Server: URLProtocol, @unchecked Sendable {
         status = "ringing"
         incoming = false
         paired = false
+        partner = secondUser
+        blank = false
+        notPaired = false
         failing = [:]
         paths = []
     }
@@ -91,25 +98,38 @@ class Server: URLProtocol, @unchecked Sendable {
             + #""duration_ms":1000,"trim_start_ms":0,"trim_end_ms":1000,"position":0}"#
     }
 
+    private func profiles(_ paired: Bool) -> String {
+        if Self.blank { return "[]" }
+        return "[\(profile(Self.user, "A"))\(paired ? "," + profile(Self.partner, "Sam") : "")]"
+    }
+
+    private static let fixed = [
+        "invite_preview": #"{"inviter_name":"Sam"}"#,
+        "accept_invite": #"{"error":"invite_used"}"#,
+    ]
+
+    private func named(_ body: String) -> UUID {
+        body.lowercased().contains(callB.uuidString.lowercased()) ? callB : callA
+    }
+
     private func json(_ path: String, _ body: String, _ paired: Bool) -> String {
         let user = #"{"id":"\#(Self.user)","aud":"authenticated","app_metadata":{},"user_metadata":{},"#
             + #""created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}"#
-        let id = body.lowercased().contains(callB.uuidString.lowercased()) ? callB : callA
+        let id = named(body)
         let room = #""token":"t","livekit_url":"ws://127.0.0.1:1""#
         return switch path {
         case "token":
             #"{"access_token":"a","token_type":"bearer","expires_in":3600,"refresh_token":"r","#
                 + #""expires_at":\#(Self.expiresAt),"user":\#(user)}"#
         case "profiles":
-            "[\(profile(Self.user, "A"))\(paired ? "," + profile(secondUser, "Sam") : "")]"
+            profiles(paired)
+        case "pairs": paired ? #"[{"created_at":"2026-01-01T00:00:00Z"}]"# : "[]"
         case "sounds": "[\(sound(UUID().uuidString)),\(sound(UUID().uuidString))]"
-        case "invite_preview": #"{"inviter_name":"Sam"}"#
-        case "accept_invite": #"{"error":"invite_used"}"#
         case "calls": "[\(call(callA))]"
         case "start-call": #"{"call":\#(call(callA)),"incoming":\#(Self.incoming),\#(room)}"#
         case "answer-call": #"{"call":\#(call(id)),\#(room)}"#
         case "end-call": #"{"call":\#(call(id))}"#
-        default: "[]"
+        default: Self.fixed[path] ?? "[]"
         }
     }
 
@@ -138,15 +158,31 @@ class Server: URLProtocol, @unchecked Sendable {
         respond(url, method, body, paired)
     }
 
-    private func respond(_ url: URL, _ method: String, _ body: String, _ paired: Bool) {
+    private func refusal(_ url: URL, _ method: String) -> (Int, String)? {
+        guard !url.path.hasPrefix("/auth/"),
+              request.value(forHTTPHeaderField: "Authorization") == "Bearer key" else { return nil }
+        if url.path.contains("/rpc/") { return (401, #"{"code":"42501","message":"permission denied"}"#) }
+        return method == "GET" ? (200, "[]") : (403, #"{"code":"42501","message":"row-level security"}"#)
+    }
+
+    private func reply(_ url: URL, _ method: String, _ body: String, _ paired: Bool) -> (Int, String) {
         let path = url.lastPathComponent
+        if let refused = refusal(url, method) { return refused }
         let normal = method == "DELETE" ? Self.deleteStatus : path == "end-call" ? Self.endStatus : 200
         let code = Self.failing.first { "\(method) \(url.path)".contains($0.key) }?.value ?? normal
+        if code == 409 { return (code, #"{"statusCode":"409","error":"Duplicate","message":"already exists"}"#) }
+        if Self.notPaired, method == "POST", url.path.hasPrefix("/rest/v1/"), !url.path.contains("/rpc/") {
+            return (400, #"{"code":"P0001","message":"not_paired"}"#)
+        }
+        let upload = method == "POST" && url.path.contains("/storage/")
+        return (code, upload ? #"{"Key":"k","Id":"i"}"# : json(path, body, paired))
+    }
+
+    private func respond(_ url: URL, _ method: String, _ body: String, _ paired: Bool) {
+        let (code, reply) = reply(url, method, body, paired)
         guard let response = HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)
         else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        let upload = method == "POST" && url.path.contains("/storage/")
-        let reply = upload ? #"{"Key":"k","Id":"i"}"# : json(path, body, paired)
         client?.urlProtocol(self, didLoad: Data(reply.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
@@ -166,7 +202,7 @@ struct SignedInTests {
         Server.expiresAt = expiresAt
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [Server.self]
-        let network = URLSession(configuration: config)
+        let network = SignedRequestsOnly.network(config)
         let client = try SupabaseClient(
             supabaseURL: #require(URL(string: "http://127.0.0.1:1")),
             supabaseKey: "key",
@@ -192,6 +228,7 @@ struct SignedInTests {
         let notes = NotesStore(outbox: Outbox(client: session.client, container: container))
         let sounds = SoundsStore(client: session.client, outbox: notes.outbox)
         let calls = CallStore(session: session)
+        notes.outbox.canSend = { await session.refresh() }
         session.onPairEnded = {
             calls.reset()
             notes.reset()

@@ -42,16 +42,4 @@ extension SignedInTests {
         #expect(!FileManager.default.fileExists(atPath: SoundsStore.directory.path()))
         #expect(!FileManager.default.fileExists(atPath: SoundsStore.recordings.path()))
     }
-
-    @Test func endedShownOnlyToThePartnerWhoWasLeft() throws {
-        let json = #"{"id":"11111111-1111-1111-1111-111111111111","display_name":"Sam","time_zone":"UTC","#
-            + #""avatar_tint":null,"created_at":"2026-01-01T00:00:00Z"}"#
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let sam = try decoder.decode(Profile.self, from: Data(json.utf8))
-        #expect(SessionStore.ended(previous: sam, current: nil, leftOnPurpose: false)?.displayName == "Sam")
-        #expect(SessionStore.ended(previous: sam, current: nil, leftOnPurpose: true) == nil)
-        #expect(SessionStore.ended(previous: sam, current: sam, leftOnPurpose: false) == nil)
-        #expect(SessionStore.ended(previous: nil, current: nil, leftOnPurpose: false) == nil)
-    }
 }

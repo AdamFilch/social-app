@@ -13,7 +13,7 @@ extension SignedInTests {
 
         try await session.leavePair()
         Server.release()
-        await stale.value
+        _ = await stale.value
 
         #expect(session.partner == nil)
         #expect(session.state == .unpaired)
@@ -29,7 +29,7 @@ extension SignedInTests {
 
         await session.signOut()
         Server.release()
-        await stale.value
+        _ = await stale.value
 
         #expect(session.state == .signedOut)
         #expect(session.me == nil)
@@ -160,6 +160,7 @@ extension SignedInTests {
         await settle()
 
         #expect(Server.hit("POST /rest/v1/\(table)").isEmpty)
+        #expect(Server.hit("DELETE /storage/v1/object/\(table)").count == 1)
         #expect(sounds.pending.isEmpty)
         #expect(!sounds.uploadFailed)
     }
