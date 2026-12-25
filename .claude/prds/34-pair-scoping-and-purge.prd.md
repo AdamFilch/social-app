@@ -269,20 +269,27 @@ Postgres logs the statement behind an error, key and all (`log_min_error_stateme
 - If any statement that contains the key ever errors, [replace the key](#replacing-the-key).
 
 #### Replacing the key
-The function accepts every secret key in `SUPABASE_SECRET_KEYS`, so the new one can have any name. The [docs](https://supabase.com/docs/guides/getting-started/api-keys) describe it as a dictionary keyed by key name. Supabase's [rotation guide](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) creates the new key first and deletes the old one afterwards. The spike rehearsed the Vault statement, the manual run and the old-key check locally, running the function under Deno with dummy named keys. The dashboard and deploy commands were not run. Do them in one sitting:
+The function accepts every secret key in `SUPABASE_SECRET_KEYS`, so the new one can have any name. The old key is the one being replaced. These steps were rehearsed locally under Deno with dummy keys; the dashboard and deploy commands were not run.
+
+If someone is using the old key, do steps 1, 2 and 5 first, leaving out step 5's last job run, then steps 3 and 4. The purge can be stopped from step 5 until step 4 returns 200.
 
 1. In **Settings > API Keys**, create a new secret key.
-2. Run the Vault statement (step 2 above) with the new key, and delete the snippet afterwards.
-3. [Run the job by hand](#running-it-and-seeing-failures) and check that `net._http_response` shows a new row (a higher `id` than before) with 200. On a 401, check the key that was pasted, then run `supabase functions deploy purge-ended-pairs --use-api` and run the job again. Without `--use-api`, CLI 2.121.0 can report success and upload nothing when the source has not changed. Whether hosted needs a redeploy to see a new key, and whether this one is enough, was not checked. If it is still 401, run the Vault statement with the old key again and stop: do not delete the old key.
-4. Only after the 200, delete the old key. Run the job by hand once more; it must still add a row with 200. Then check that the old key is rejected. This must print `401`:
+2. Check the old key while it still exists. Copy it from **Settings > API Keys**. In a terminal, run this on its own, then paste the key and press Return (nothing is shown):
 
    ```bash
-   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://nxqcwchrigseounzkvvz.supabase.co/functions/v1/purge-ended-pairs -H 'apikey: <the old key>'
+   read -rs OLD_KEY
    ```
 
-   If it prints `200`, the function still accepts the deleted key. Redeploy as in step 3 and check again.
+   Then run this in the same terminal. It must print `200`; anything else means the check is not working yet, so paste the key again. It starts a purge, which is safe to repeat.
 
-If the old key has to be deleted at once because someone is using it, the job gets a 401 from then until step 3 returns 200. A run that gets a 401 still shows as `succeeded` in `cron.job_run_details`.
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://nxqcwchrigseounzkvvz.supabase.co/functions/v1/purge-ended-pairs -H "apikey: $OLD_KEY"
+   ```
+3. Run the Vault statement (step 2 of the hosted setup above) with the new key, and delete the snippet afterwards.
+4. [Run the job by hand](#running-it-and-seeing-failures) and check that `net._http_response` shows a new row (a higher `id` than before) with 200. On a 401, check the key that was pasted, then run `supabase functions deploy purge-ended-pairs --use-api` and run the job again. Without `--use-api`, CLI 2.121.0 can report success and upload nothing when the source has not changed. Whether hosted needs a redeploy to see a new key, and whether this one is enough, was not checked. If it is still 401:
+   - Old key not yet deleted: run the Vault statement with the old key again and stop. Do not delete the old key.
+   - Old key already deleted: the purge stays stopped until a new key is accepted.
+5. Delete the old key; this [cannot be undone](https://supabase.com/docs/guides/security/rotate-leaked-api-keys). Run the `curl` command from step 2 again. It must print `401`. If it prints `200`, run the deploy command from step 4 and try again. If it still prints `200`, the deleted key can still start a purge: record that in [open item 5](../open-items.md). Then run `unset OLD_KEY`, run the job by hand once more and check for a new row with 200.
 
 #### When a secret is missing
 With either secret missing or empty (for example right after `supabase db reset`), the job queues nothing. `cron.job_run_details` shows `succeeded` with `return_message` `0 rows`; a run that queued a request shows `1 row`.
