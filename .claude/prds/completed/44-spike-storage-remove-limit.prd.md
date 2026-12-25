@@ -48,4 +48,4 @@ The safe chunk size to use (the largest tested size that works, with margin), th
 - [x] AC3: The architecture Risks row, [34] A4 and [32] are updated, and no throwaway files remain.
 
 ---
-*Status: COMPLETED — PR*
+*Status: COMPLETED — PR #79*
