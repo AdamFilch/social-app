@@ -47,7 +47,7 @@ Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and mo
 | A1 | `set_pair_id()` source of truth | The **sender's** active pair, read from `sender_id` (not `auth.uid()`), overwriting any client value; raises `not_paired` when none | Seed inserts as superuser must work; a client can't attach a row to another pair | Claude — from the architecture |
 | A2 | Trigger order on `sounds` | `sounds_pair_id` fires before `sounds_set_position` (alphabetical: `p` before `s`) | `set_sound_position` reads `pair_id` | Claude — from the architecture |
 | A3 | Storage `sounds` delete policy | Unchanged (own or partner's folder via `is_paired_with`) | The outbox deletes the row before the file | Claude — from the architecture |
-| A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 until [44] gives the tested size | The architecture's stated default | Claude — straightforward |
+| A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 | [44]: a tenth of the documented limit of 1,000 paths per call. Check `error` and never send an empty list, see the [architecture Risks](../architecture/onboarding-pairing.md#risks) | Claude — from the [44] spike |
 | [42] D3 | Signed URL minted while paired | Accepted: it keeps working after the pair ends. No extra work here | The app creates no signed links, an ex could already have saved the files, and the 7-day purge removes them | User |
 
 ## Overview
@@ -215,7 +215,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 - **Closes known gaps**: none quoted yet.
 
 ## Open Questions
-- [ ] Blocked by [43] (`pg_net` and Vault setup) and [44] (`storage.remove` limit). Build starts once they are answered. [42] is answered: see [Storage read policies](#storage-read-policies).
+- [ ] Blocked by [43] (`pg_net` and Vault setup). Build starts once it is answered. [42] is answered: see [Storage read policies](#storage-read-policies). [44] is answered: see [A4](#decision-log).
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
