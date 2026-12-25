@@ -20,6 +20,12 @@ extension SignedInTests {
         }
     }
 
+    private func flushed(_ outbox: Outbox, after request: String) async {
+        await until { !Server.hit(request).isEmpty && !outbox.flushing }
+        #expect(!Server.hit(request).isEmpty)
+        #expect(!outbox.flushing)
+    }
+
     private func loseTheLeaveReply(_ session: SessionStore) async {
         Server.failing = ["/rpc/leave_pair": 500, "/rest/v1/profiles": 500, "/rest/v1/pairs": 500]
         await #expect(throws: (any Error).self) { try await session.leavePair() }
@@ -152,7 +158,7 @@ extension SignedInTests {
         let app = try stores(session)
         Server.failing = ["/storage/v1/object/": 500]
         try queue(kind, app)
-        await settle()
+        await flushed(app.notes.outbox, after: "POST /storage/v1/object/")
         Server.failing = [:]
         Server.paired = false
         Server.paths = []
@@ -170,8 +176,9 @@ extension SignedInTests {
         let session = try await signedIn(paired: true)
         let app = try stores(session)
         Server.failing = ["/rest/v1/profiles": 500]
+        Server.paths = []
         try queue(kind, app)
-        await settle()
+        await flushed(app.notes.outbox, after: "GET /rest/v1/profiles")
 
         #expect(Server.hit("POST /storage/v1/object/").isEmpty)
         #expect(try queued(app.notes.outbox) == 1)
@@ -192,7 +199,7 @@ extension SignedInTests {
         Server.notPaired = true
 
         try queue(kind, app)
-        await settle()
+        await flushed(app.notes.outbox, after: "DELETE /storage/v1/object/")
 
         #expect(Server.hit("DELETE /storage/v1/object/").count == 1)
         #expect(try queued(app.notes.outbox) == 0)

@@ -85,7 +85,7 @@ public final class Outbox {
     var context: ModelContext { container.mainContext }
     @ObservationIgnored let client: SupabaseClient
     @ObservationIgnored private let monitor = NWPathMonitor()
-    @ObservationIgnored private var flushing = false
+    @ObservationIgnored private(set) var flushing = false
     @ObservationIgnored private var again = false
     @ObservationIgnored private var notPaired = false
     @ObservationIgnored private var generation = 0

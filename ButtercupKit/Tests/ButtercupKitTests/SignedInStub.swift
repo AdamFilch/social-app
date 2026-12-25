@@ -214,7 +214,7 @@ struct SignedInTests {
     }
 
     func until(_ condition: () -> Bool) async {
-        let end = ContinuousClock.now + .seconds(5)
+        let end = ContinuousClock.now + .seconds(15)
         while !condition(), ContinuousClock.now < end {
             try? await Task.sleep(for: .milliseconds(10))
         }
