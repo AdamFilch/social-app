@@ -17,8 +17,16 @@ final class SignedRequestsOnly: URLProtocol {
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        client?.urlProtocol(self, didFailWithError: URLError(.userAuthenticationRequired))
+        guard let url = request.url, let response = Self.unauthorized(url) else { return }
+        let body = #"{"code":"PGRST301","message":"Not signed in","statusCode":"401","error":"Unauthorized"}"#
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
     }
 
     override func stopLoading() {}
+
+    private static func unauthorized(_ url: URL) -> HTTPURLResponse? {
+        HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil)
+    }
 }

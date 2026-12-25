@@ -1,5 +1,6 @@
 @testable import ButtercupKit
 import Foundation
+import Supabase
 import SwiftData
 import Testing
 
@@ -42,6 +43,7 @@ extension SignedInTests {
         #expect(session.partner != nil)
         #expect(resets == 0)
         #expect(await session.isPaired() == nil)
+        await #expect(throws: PostgrestError.self) { try await session.client.from("pairs").select().execute() }
 
         Server.failing = [:]
         await partnerLeaves(session)
