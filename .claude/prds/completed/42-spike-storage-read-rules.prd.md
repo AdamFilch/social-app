@@ -49,4 +49,4 @@ A written yes or no per user (partner, stranger, ex, ex after re-pair), with the
 - [x] AC4: `supabase db reset && supabase test db` passes with the repo unchanged.
 
 ---
-*Status: READY — ticket [42]*
+*Status: COMPLETED — PR #77*
