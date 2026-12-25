@@ -48,6 +48,7 @@ Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and mo
 | A2 | Trigger order on `sounds` | `sounds_pair_id` fires before `sounds_set_position` (alphabetical: `p` before `s`) | `set_sound_position` reads `pair_id` | Claude — from the architecture |
 | A3 | Storage `sounds` delete policy | Unchanged (own or partner's folder via `is_paired_with`) | The outbox deletes the row before the file | Claude — from the architecture |
 | A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 until [44] gives the tested size | The architecture's stated default | Claude — straightforward |
+| [42] D1 | Signed URL minted while paired | Accepted: it keeps working after the pair ends. No extra work here | The app creates no signed links, an ex could already have saved the files, and the 7-day purge removes them | User |
 
 ## Overview
 `current_pair_id()` ([33]) is the one lookup every policy uses, written as `(select public.current_pair_id())` so Postgres runs it once per statement. A row is visible when its `pair_id` equals the caller's current pair. When the pair ends, `current_pair_id()` is null for both people, so nothing matches. A reactivation brings the same `pair_id` back.
@@ -57,7 +58,7 @@ Questions the data answers:
 2. **Which files belong to a pair?** → `notes.image_path` and `sounds.audio_path` where `pair_id = $1`.
 
 Non-obvious design decisions:
-1. **Storage reads follow the table rows.** A file that a row references is readable only if the caller can read that row, so a hidden note's file is hidden too. The row's `sender_id` must match the file's folder, because `notes.image_path` is unconstrained. A file with no row (before the insert, or after the delete) is readable by the folder's owner and their current partner. [42] tested this.
+1. **Storage reads follow the table rows.** The read policy stays folder-based (own or current partner) and also hides any file whose row belongs to another pair. A `check` on `notes.image_path` ties each file to one row in its sender's folder, as `sounds` already does. A file with no row (before the insert, or after the delete) is readable by the folder's owner and their current partner. [42] tested this.
 2. **The purge deletes files first, then the `pairs` row.** The row delete cascades to notes, favourites, sounds and calls. A crashed run leaves the row in place and is retried the next day; deleting a file twice is harmless.
 3. **Re-pair and purge never race.** `accept_invite` reactivates only rows ended within 7 days; the purge touches only older ones ([33]).
 
@@ -71,6 +72,8 @@ Non-obvious design decisions:
 
 **Backfill:** local rows get the seed pair's id before `set not null`. **Reset needed:** yes.
 
+`notes` also gains `check (image_path = sender_id::text || '/' || id::text || '.heic')`, and `notes (image_path)` and `sounds (audio_path)` get indexes for the storage policies.
+
 ### Policy and function changes
 | Object | Change |
 |---|---|
@@ -78,9 +81,9 @@ Non-obvious design decisions:
 | RLS `favourites select` | Adds `exists (select 1 from notes n where n.id = note_id)` (goes through notes RLS) |
 | RLS `sounds select / update / delete` | `pair_id = (select current_pair_id())` |
 | RLS `calls select` | `pair_id = (select current_pair_id())` |
-| Storage `notes` select | Replaced, see [Storage read policies](#storage-read-policies) |
-| Storage `sounds` select | Replaced, see [Storage read policies](#storage-read-policies) |
-| **new** `has_file_row(p_bucket, p_name)` | `stable security definer`, executable by `authenticated`. See below |
+| Storage `notes` select | Today's own-or-partner rule, plus `not has_hidden_row(...)`. See [Storage read policies](#storage-read-policies) |
+| Storage `sounds` select | The same |
+| **new** `has_hidden_row(p_bucket, p_name)` | `stable security definer`, executable by `authenticated`. See below |
 | `set_sound_position()` | `min(position)` over `where s.pair_id = new.pair_id` |
 | `reorder_sounds(ordered_ids)` | Locks and checks `where s.pair_id = public.current_pair_id()` |
 | **new** `set_pair_id()` | Shared trigger function, see [A1](#decision-log) |
@@ -89,72 +92,62 @@ Non-obvious design decisions:
 Text that passed the [42] spike, to copy into the migration after the scope columns:
 
 ```sql
-create function public.has_file_row(p_bucket text, p_name text) returns boolean
+alter table public.notes add check (image_path = sender_id::text || '/' || id::text || '.heic');
+create index notes_image_path_idx on public.notes (image_path);
+create index sounds_audio_path_idx on public.sounds (audio_path);
+
+create function public.has_hidden_row(p_bucket text, p_name text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select case p_bucket
-    when 'notes' then exists (select 1 from public.notes n where n.image_path = p_name and n.sender_id::text = split_part(p_name, '/', 1))
-    when 'sounds' then exists (select 1 from public.sounds s where s.audio_path = p_name and s.sender_id::text = split_part(p_name, '/', 1))
+    when 'notes' then exists (select 1 from public.notes n where n.image_path = p_name and n.pair_id is distinct from public.current_pair_id())
+    when 'sounds' then exists (select 1 from public.sounds s where s.audio_path = p_name and s.pair_id is distinct from public.current_pair_id())
     else true
   end;
 $$;
-revoke execute on function public.has_file_row(text, text) from public, anon;
-grant execute on function public.has_file_row(text, text) to authenticated;
+revoke execute on function public.has_hidden_row(text, text) from public, anon;
+grant execute on function public.has_hidden_row(text, text) to authenticated;
 
-drop policy "notes bucket select own or partner" on storage.objects;
-create policy "notes bucket select own or partner" on storage.objects for select to authenticated
-  using (
-    bucket_id = 'notes' and (
-      exists (
-        select 1 from public.notes n
-        where n.image_path = objects.name and n.sender_id::text = (storage.foldername(objects.name))[1]
-      )
-      or (
-        case
-          when (storage.foldername(name))[1] = (select auth.uid())::text then true
-          when (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-          then public.is_paired_with(((storage.foldername(name))[1])::uuid)
-          else false
-        end
-        and not public.has_file_row(bucket_id, name)
-      )
-    )
-  );
-drop policy "sounds bucket select own or partner" on storage.objects;
-create policy "sounds bucket select own or partner" on storage.objects for select to authenticated
-  using (
-    bucket_id = 'sounds' and (
-      exists (
-        select 1 from public.sounds s
-        where s.audio_path = objects.name and s.sender_id::text = (storage.foldername(objects.name))[1]
-      )
-      or (
-        case
-          when (storage.foldername(name))[1] = (select auth.uid())::text then true
-          when (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-          then public.is_paired_with(((storage.foldername(name))[1])::uuid)
-          else false
-        end
-        and not public.has_file_row(bucket_id, name)
-      )
-    )
-  );
+alter policy "notes bucket select own or partner" on storage.objects using (
+  bucket_id = 'notes' and (
+    (storage.foldername(name))[1] = (select auth.uid())::text
+    or case
+      when (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then public.is_paired_with(((storage.foldername(name))[1])::uuid)
+      else false
+    end
+  )
+  and not public.has_hidden_row(bucket_id, name)
+);
+alter policy "sounds bucket select own or partner" on storage.objects using (
+  bucket_id = 'sounds' and (
+    (storage.foldername(name))[1] = (select auth.uid())::text
+    or case
+      when (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then public.is_paired_with(((storage.foldername(name))[1])::uuid)
+      else false
+    end
+  )
+  and not public.has_hidden_row(bucket_id, name)
+);
 ```
 
 | Caller | Reads the pair's files |
 |---|---|
 | Partner, while paired | Yes |
 | Stranger | No |
-| Either person after the pair ended, including their own uploads | No |
+| Either person after the pair ended, files that have a row, their own uploads included | No |
 | Either person after a re-pair within 7 days | Yes |
+| The folder's owner, a file with no row | Yes, always |
+| The owner's current partner, a file with no row | Yes, **even a new partner** |
 
-Why it differs from "own folder, or `exists`":
-- An unconditional own-folder clause lets the ex read and list everything they uploaded.
-- Without the `sender_id` match, someone in a new pair can insert a note whose `image_path` is their ex's file and read it again.
-- With only own folder or `exists`, a partner's file stops being visible once its row is deleted, so `storage.remove` returns an empty list and leaves the file behind. Sounds delete the row first ([A3](#decision-log)).
+Why each part is there:
+- Without the `has_hidden_row` condition, the ex reads and lists everything they uploaded.
+- Without the `check` on `image_path`, someone in a new pair can insert a note that points at an old file, their own or their ex's, and read it again. The purge could also delete another pair's file through such a row.
+- A policy that needs a visible row hides a partner's file once its row is deleted, so `storage.remove` returns an empty list and leaves the file behind. Sounds delete the row first ([A3](#decision-log)). `has_hidden_row` is false for a deleted row, so removal still works.
 
-`has_file_row` is also callable as an RPC. It only says whether a row references a path the caller already knows.
+`has_hidden_row` repeats the `pair_id` rule of the table policies. If `notes` or `sounds` select ever hides rows for another reason, change it too. It is also callable as an RPC, and only says whether a path the caller already knows has a row outside their current pair.
 
-A file whose row was deleted but whose removal failed stays readable by the folder's owner and their current partner, and the purge never finds it.
+A file whose row was deleted but whose removal failed stays readable by the folder's owner and by whoever is their partner later, a new one included, and the purge never finds it (open item 44).
 
 ### Scheduled job (**new**)
 `purge-ended-pairs`, daily: `net.http_post` (`pg_net`) to the Edge Function, using the project URL and a service key read from Vault.
@@ -185,7 +178,8 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 |---|---|
 | `pair_id not null` on notes, sounds, calls | Any insert that bypasses the trigger or runs for an unpaired sender fails with `not_paired`. `Outbox` handles this in [41] |
 | RLS by pair | Seed notes, sounds and calls need the backfill; `seed.sql` inserts run as superuser and rely on `sender_id` |
-| Storage select by row | A file with a hidden row is unreadable by everyone. A file whose row is deleted stays readable, and removable, by the folder's owner and their current partner, so the existing delete-row-then-file order keeps working |
+| Storage select by row | A file with a row in another pair is unreadable by everyone. A file whose row is deleted stays readable, and removable, by the folder's owner and their current partner, so the existing delete-row-then-file order keeps working |
+| `check` on `notes.image_path` | The `'old'` path in `rls_rpc.test.sql` line 78 must become `<sender_id>/<id>.heic`; that is the only existing test the constraint breaks. The app and the seed already write this form |
 | `sounds.test.sql`, `rls_rpc.test.sql`, `calls_rules.test.sql`, function tests | Update expectations; add the ex-partner cases |
 
 ## File Reference
@@ -214,7 +208,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 - **Spike answers**: build with the answers recorded by [42] (storage read policy text), [43] (`pg_net` URL and Vault steps) and [44] (chunk size).
 - **Migration**: [Data Model](#data-model).
 - **Edge Functions**: [Writers](#writers).
-- **Tests**: pgTAP and Deno for paired, partner, stranger and ex. For storage also cover: the ex cannot read their own uploads, a crafted `image_path` gives nothing, a partner can remove a sound file after deleting its row, and an upload with no row yet succeeds.
+- **Tests**: pgTAP and Deno for paired, partner, stranger and ex. For storage also cover: the ex cannot read their own uploads; a note insert with the caller's own old path under a new id, or with an ex's path, fails with `23514`; neither a new partner nor the owner can delete a hidden old-pair file; a partner can remove a sound file after deleting its row; and an upload with no row yet succeeds.
 
 ## Features Catalog
 - **Extends**: #1 Accounts and pairing. Also touches the notes, sounds and calls entries' visibility rules.
@@ -226,8 +220,9 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| A signed URL minted before leaving works until it expires | Low | An ex could fetch a file they could already download while paired | The app mints none; the purge deletes the files after 7 days |
-| A new partner deletes old-pair sound files in your folder by guessing the UUID path | Low | Lost old files | Make the delete policy row-based if the outbox order changes |
+| A signed URL minted before leaving works until it expires | Low | An ex could fetch a file they could already download while paired | Accepted ([42] D1): the app mints none and the purge deletes the files after 7 days |
+| A new partner deletes old-pair sound files in your folder by guessing the UUID path | Low | Lost old files | A file with a row is hidden, so it cannot be deleted either (tested). Only a file with no row is exposed |
+| A file with no row follows its owner into a new pair: the new partner can list, read and delete it | Low: needs a failed file removal | Old audio or a note seen by someone else; the purge never removes it | Open item 44, for Adam to accept or close |
 
 ---
 *Status: READY — ticket [34]*
