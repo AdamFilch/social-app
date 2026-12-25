@@ -6,7 +6,7 @@ import SwiftData
 
 @Model
 public final class OutboxAction {
-    public enum Kind: String, Codable {
+    public enum Kind: String, Codable, CaseIterable, Sendable {
         case sendNote, uploadSound
     }
 
@@ -56,6 +56,14 @@ public final class OutboxAction {
 
 private struct OtherSender: Error {}
 
+private struct Delivery {
+    let table: String
+    let path: String
+    let file: String
+    let contentType: String
+    let row: [String: AnyJSON]
+}
+
 private extension StorageError {
     var isDuplicate: Bool {
         statusCode == "409" || error == "Duplicate" || message.localizedCaseInsensitiveContains("already exists")
@@ -68,6 +76,7 @@ public final class Outbox {
     public static let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)!
 
     public private(set) var isOnline = false
+    @ObservationIgnored public var canSend: (() async -> Bool)?
     @ObservationIgnored public var onOnline: (() -> Void)?
     @ObservationIgnored public var onNotPaired: (() -> Void)?
     @ObservationIgnored var onDropped: ((UUID) -> Void)?
@@ -114,6 +123,7 @@ public final class Outbox {
         repeat {
             again = false
             let actions = (try? context.fetch(FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+            guard !actions.isEmpty, await canSend?() ?? true, started == generation else { break }
             for action in actions {
                 action.attempts += 1
                 do {
@@ -167,35 +177,20 @@ public final class Outbox {
 
     private func send(_ note: OutboxAction.SendNote, generation started: Int) async throws {
         let sender = try await client.auth.session.user.id
-        guard started == generation else { return }
         let path = "\(sender.uuidString.lowercased())/\(note.noteId.uuidString.lowercased()).heic"
-        let data = try Data(contentsOf: Self.directory.appending(path: note.imagePath))
-        do {
-            let options = FileOptions(contentType: "image/heic", upsert: false)
-            try await client.storage.from("notes").upload(path, data: data, options: options)
-        } catch let error as StorageError where error.isDuplicate {}
-        guard started == generation else { return }
-        do {
-            let row = ["id": note.noteId.uuidString, "sender_id": sender.uuidString, "image_path": path]
-            try await client.from("notes").insert(row).execute()
-        } catch let error as PostgrestError where error.code == "23505" {
-        } catch let error as PostgrestError where error.message == "not_paired" {
-            _ = try? await client.storage.from("notes").remove(paths: [path])
-            notPaired = true
-        }
+        let row: [String: AnyJSON] = [
+            "id": .string(note.noteId.uuidString),
+            "sender_id": .string(sender.uuidString),
+            "image_path": .string(path),
+        ]
+        let delivery = Delivery(table: "notes", path: path, file: note.imagePath, contentType: "image/heic", row: row)
+        try await deliver(delivery, generation: started)
     }
 
     private func upload(_ sound: OutboxAction.UploadSound, generation started: Int) async throws {
         guard try await client.auth.session.user.id == sound.senderId else { throw OtherSender() }
-        guard started == generation else { return }
         let id = sound.soundId.uuidString.lowercased()
         let path = "\(sound.senderId.uuidString.lowercased())/\(id).m4a"
-        let data = try Data(contentsOf: Self.directory.appending(path: sound.filePath))
-        do {
-            let options = FileOptions(contentType: "audio/mp4", upsert: false)
-            try await client.storage.from("sounds").upload(path, data: data, options: options)
-        } catch let error as StorageError where error.isDuplicate {}
-        guard started == generation else { return }
         let row: [String: AnyJSON] = [
             "id": .string(id),
             "sender_id": .string(sound.senderId.uuidString.lowercased()),
@@ -204,8 +199,31 @@ public final class Outbox {
             "duration_ms": .integer(sound.durationMs),
             "trim_end_ms": .integer(sound.durationMs),
         ]
+        let delivery = Delivery(table: "sounds", path: path, file: sound.filePath, contentType: "audio/mp4", row: row)
+        try await deliver(delivery, generation: started)
+    }
+
+    private func deliver(_ delivery: Delivery, generation started: Int) async throws {
+        guard started == generation else { return }
+        let bucket = client.storage.from(delivery.table)
+        let data = try Data(contentsOf: Self.directory.appending(path: delivery.file))
+        var uploaded = true
         do {
-            try await client.from("sounds").insert(row).execute()
-        } catch let error as PostgrestError where error.code == "23505" {}
+            let options = FileOptions(contentType: delivery.contentType, upsert: false)
+            try await bucket.upload(delivery.path, data: data, options: options)
+        } catch let error as StorageError where error.isDuplicate {
+            uploaded = false
+        }
+        guard started == generation else {
+            if uploaded { _ = try? await bucket.remove(paths: [delivery.path]) }
+            return
+        }
+        do {
+            try await client.from(delivery.table).insert(delivery.row).execute()
+        } catch let error as PostgrestError where error.code == "23505" {
+        } catch let error as PostgrestError where error.message == "not_paired" {
+            _ = try? await bucket.remove(paths: [delivery.path])
+            notPaired = true
+        }
     }
 }

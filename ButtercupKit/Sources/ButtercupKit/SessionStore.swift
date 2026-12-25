@@ -2,54 +2,11 @@ import Foundation
 import Observation
 import Supabase
 
-public struct Profile: Codable, Sendable, Identifiable {
-    public let id: UUID
-    public let displayName: String
-    public let timeZone: String
-    public let avatarTint: String?
-    public let createdAt: Date
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case displayName = "display_name"
-        case timeZone = "time_zone"
-        case avatarTint = "avatar_tint"
-        case createdAt = "created_at"
-    }
-}
-
 public struct Invite: Sendable, Equatable {
     public let code: String
     public let expiresAt: Date
     public var display: String { InviteCode.display(code) }
     public var url: URL { URL(string: "buttercup://invite/\(code)")! }
-}
-
-public struct InvitePreview: Sendable, Equatable, Identifiable {
-    public let code: String
-    public let inviterName: String
-    public let inviterTint: String?
-    public var id: String { code }
-}
-
-public struct PairCelebration: Sendable, Equatable {
-    public var restored: Bool
-}
-
-private struct PairingReply: Decodable {
-    let error: String?
-    let code: String?
-    let expiresAt: Date?
-    let inviterName: String?
-    let inviterTint: String?
-    let restored: Bool?
-
-    enum CodingKeys: String, CodingKey {
-        case error, code, restored
-        case expiresAt = "expires_at"
-        case inviterName = "inviter_name"
-        case inviterTint = "inviter_tint"
-    }
 }
 
 @Observable @MainActor
@@ -78,6 +35,7 @@ public final class SessionStore {
     private var restoredHint: Bool?
     private var unpairedSince = Date()
     private var leftOnPurpose = false
+    private var leaving = false
     private var epoch = 0
     private var pendingInviteCode: String? {
         get { UserDefaults.standard.string(forKey: "pendingInviteCode") }
@@ -90,7 +48,8 @@ public final class SessionStore {
         let info = Bundle.main.infoDictionary ?? [:]
         self.init(client: SupabaseClient(
             supabaseURL: URL(string: info["SUPABASE_URL"] as? String ?? "")!,
-            supabaseKey: info["SUPABASE_ANON_KEY"] as? String ?? ""
+            supabaseKey: info["SUPABASE_ANON_KEY"] as? String ?? "",
+            options: .init(global: .init(session: SignedRequestsOnly.network()))
         ))
     }
 
@@ -99,16 +58,21 @@ public final class SessionStore {
         if client.auth.currentSession != nil { loadCache() }
     }
 
-    public func refresh() async {
+    @discardableResult
+    public func refresh() async -> Bool {
         let was = state
         let started = epoch
         let user: User
         do {
             user = try await client.auth.session.user
         } catch {
-            guard started == epoch else { return }
-            if client.auth.currentSession != nil { return restore() }
+            guard started == epoch else { return false }
+            if client.auth.currentSession != nil {
+                restore()
+                return false
+            }
             epoch += 1
+            leftOnPurpose = false
             me = nil
             partner = nil
             pairedAt = nil
@@ -117,31 +81,21 @@ public final class SessionStore {
             Self.defaults?.removeObject(forKey: Self.savedKey)
             state = .signedOut
             if was != .signedOut { onPairEnded?() }
-            return
+            return false
         }
         let fetched: [Profile]? = try? await client.from("profiles").select().execute().value
-        guard started == epoch else { return }
-        guard let profiles = fetched else { return restore() }
+        guard started == epoch else { return false }
+        guard let profiles = fetched, profiles.contains(where: { $0.id == user.id }) else {
+            restore()
+            return false
+        }
         let pairs: [[String: Date]]? = try? await client.from("pairs").select("created_at").is("ended_at", value: nil).execute().value
-        guard started == epoch else { return }
-        let previousPartner = partner
-        let previousTint = shownTints().partner
-        me = profiles.first { $0.id == user.id }
-        partner = profiles.first { $0.id != user.id }
+        guard started == epoch else { return false }
+        apply(profiles, user: user.id)
         pairedAt = pairs?.first?["created_at"]
-        if previousPartner != nil, partner == nil {
-            epoch += 1
-            endedPartner = Self.ended(previous: previousPartner, current: partner, leftOnPurpose: leftOnPurpose)
-            if endedPartner != nil { endedTint = previousTint }
-            onPairEnded?()
-        }
-        if partner != nil {
-            endedPartner = nil
-            endedTint = nil
-            leftOnPurpose = false
-        }
         save()
         applyState(was: was)
+        return partner != nil
     }
 
     private func applyState(was: State) {
@@ -289,6 +243,7 @@ public final class SessionStore {
 
     public func signOut() async {
         epoch += 1
+        leftOnPurpose = false
         endedPartner = nil
         endedTint = nil
         pendingInviteCode = nil
@@ -310,8 +265,25 @@ public final class SessionStore {
 }
 
 extension SessionStore {
-    nonisolated static func ended(previous: Profile?, current: Profile?, leftOnPurpose: Bool) -> Profile? {
-        current == nil && !leftOnPurpose ? previous : nil
+    private func apply(_ profiles: [Profile], user: UUID) {
+        let previousPartner = partner
+        let previousTint = shownTints().partner
+        me = profiles.first { $0.id == user }
+        partner = profiles.first { $0.id != user }
+        if let previousPartner, partner?.id != previousPartner.id {
+            epoch += 1
+            endedPartner = leftOnPurpose ? nil : previousPartner
+            if endedPartner != nil { endedTint = previousTint }
+            leftOnPurpose = false
+            onPairEnded?()
+        } else if previousPartner == nil, partner != nil {
+            epoch += 1
+        }
+        if partner != nil {
+            endedPartner = nil
+            endedTint = nil
+            if !leaving { leftOnPurpose = false }
+        }
     }
 
     public func shownTints() -> (me: String?, partner: String?) {
@@ -324,16 +296,24 @@ extension SessionStore {
     }
 
     public func leavePair() async throws {
+        _ = try await client.auth.session
+        let started = epoch
+        leaving = true
+        defer { leaving = false }
         leftOnPurpose = true
+        save()
         do {
             try await client.rpc("leave_pair").execute()
         } catch {
             let paired = await isPaired()
+            guard started == epoch else { return }
             leftOnPurpose = paired != true
+            save()
             if paired != false { throw error }
         }
-        guard client.auth.currentSession != nil else { return }
+        guard started == epoch else { return }
         epoch += 1
+        leftOnPurpose = false
         partner = nil
         pairedAt = nil
         save()
@@ -341,7 +321,6 @@ extension SessionStore {
         state = .unpaired
         onPairEnded?()
         await refresh()
-        leftOnPurpose = false
     }
 
     public func dismissEnded() {
@@ -356,11 +335,13 @@ extension SessionStore {
         let pairedAt: Date?
         var endedPartner: Profile?
         var endedTint: String?
+        var leftOnPurpose: Bool?
     }
 
     private func save() {
         let saved = Saved(
-            me: me, partner: partner, pairedAt: pairedAt, endedPartner: endedPartner, endedTint: endedTint
+            me: me, partner: partner, pairedAt: pairedAt,
+            endedPartner: endedPartner, endedTint: endedTint, leftOnPurpose: leftOnPurpose
         )
         Self.defaults?.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
     }
@@ -386,6 +367,7 @@ extension SessionStore {
         pairedAt = saved.pairedAt
         endedPartner = saved.endedPartner
         endedTint = saved.endedTint
+        leftOnPurpose = saved.leftOnPurpose ?? false
         state = me?.displayName.isEmpty ?? true ? .needsName : partner == nil ? .unpaired : .ready
         if state == .unpaired { unpairedSince = .now }
         return true

@@ -42,6 +42,7 @@ struct ButtercupApp: App {
         _stickers = State(initialValue: stickers)
         let container = try! ModelContainer(for: Note.self, OutboxAction.self, configurations: ModelConfiguration(groupContainer: .identifier(Outbox.appGroup)))
         let outbox = Outbox(client: session.client, container: container)
+        outbox.canSend = { await session.refresh() }
         outbox.onOnline = { Task { await session.refresh() } }
         outbox.onNotPaired = { Task { await session.refresh() } }
         let notes = NotesStore(outbox: outbox)

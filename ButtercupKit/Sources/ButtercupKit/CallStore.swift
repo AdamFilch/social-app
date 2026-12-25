@@ -78,7 +78,7 @@ public final class CallStore: NSObject {
             .limit(50)
             .execute()
             .value
-        if started == epoch { history = rows }
+        if started == epoch, let rows { history = rows }
     }
 
     public func startCall(video: Bool) async {
