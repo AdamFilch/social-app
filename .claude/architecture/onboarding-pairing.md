@@ -354,7 +354,7 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 | Function | Status | Detail |
 |---|---|---|
 | `start-call` | changed | Pair lookup adds `.is("ended_at", null)` and selects `id`. The insert adds `pair_id`. It still returns 403 `not_paired` |
-| `purge-ended-pairs` | new | Service role. Picks up to 20 pairs with `ended_at < now() - 7 days`. For each pair: it collects `notes.image_path` and `sounds.audio_path` by `pair_id`, removes them with `storage.from(bucket).remove(paths)` in chunks, then runs `delete from pairs where id = $1 and ended_at < now() - interval '7 days'`, which cascades to notes, favourites, sounds and calls. Deleting a file that's already gone is harmless, so a crashed run is simply retried the next day. It rejects any caller that doesn't send the secret key on `apikey`. Returns `{purged: n}` |
+| `purge-ended-pairs` | new | Service role. Picks up to 20 pairs with `ended_at < now() - 7 days`. For each pair: it collects `notes.image_path` and `sounds.audio_path` by `pair_id`, removes them with `storage.from(bucket).remove(paths)` in chunks, then runs `delete from pairs where id = $1 and ended_at < now() - interval '7 days'`, which cascades to notes, favourites, sounds and calls. Deleting a file that's already gone is harmless, so a crashed run is simply retried the next day. It rejects any caller that doesn't send one of the project's secret keys on `apikey`. Returns `{purged: n}` |
 
 ### Swift (`ButtercupKit`)
 

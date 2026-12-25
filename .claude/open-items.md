@@ -5,7 +5,7 @@ Everything still open across the project: unanswered questions, spikes, TBDs and
 | # | Item | Kind | Source | Blocks |
 |---|---|---|---|---|
 | 2 | Expected users in 1 year, and the hosted Supabase plan | Question | [onboarding-pairing](architecture/onboarding-pairing.md) Open questions 3 | [33] Open Questions (scaling baseline) |
-| 5 | [43] answered the `pg_net` URL and Vault setup on the local stack. Left: the hosted steps come from the docs and have not been run. At [34]'s first deploy, check that the project has a secret key named `default`, that `pg_cron`, `pg_net` and Vault work on its plan, and that one manual run of the job returns 200 | TBD (hosted check) | [34] Scheduled job | [34] hosted deploy (does not block the build) |
+| 5 | [43] answered the `pg_net` URL and Vault setup on the local stack. Left: the hosted steps come from the docs and have not been run. At [34]'s first deploy, check that the project has an `sb_secret_` key, that `show log_statement` is not `all`, that `pg_cron`, `pg_net` and Vault work on its plan, and that one manual run of the job returns 200 | TBD (hosted check) | [34] Scheduled job | [34] hosted deploy (does not block the build) |
 | 6 | How many paths `storage.remove` accepts per call | TBD | onboarding-pairing Risks | [44] spike → [34], [32] |
 | 7 | Notes are cached in memory only, so they can't be viewed offline | Parked feature | onboarding-pairing D16 | — |
 | 8 | Universal Links + "get the app" web page | Parked until a domain exists | onboarding-pairing ticket 9 | Parked; noted in [39] |

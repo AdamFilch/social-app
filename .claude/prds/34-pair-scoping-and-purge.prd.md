@@ -5,7 +5,7 @@
 Today a new partner would see the old partner's notes, sounds and calls, because they are visible by sender and caller, not by pair. This ticket scopes notes, sounds and calls to the pair they were made in. When a pair ends, its content disappears for both people at once. If the same two pair again within 7 days it comes back. After 7 days a daily job deletes the rows and the storage files.
 
 ## Summary
-Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and moves the select policies, storage read policies and two sound functions onto it. Adds the `purge-ended-pairs` Edge Function and its `pg_net` cron. Three questions must be answered before this is built; they are the spikes [42], [43] and [44].
+Adds `pair_id` to `notes`, `sounds` and `calls` (set by a shared trigger on `notes` and `sounds`, and by `start-call` on `calls`), and moves the select policies, storage read policies and two sound functions onto it. Adds the `purge-ended-pairs` Edge Function and its `pg_net` cron. Three questions must be answered before this is built; they are the spikes [42], [43] and [44].
 
 ## Users
 - **Primary**: two paired people, and the one who left, and their ex.
@@ -48,7 +48,7 @@ Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and mo
 | A2 | Trigger order on `sounds` | `sounds_pair_id` fires before `sounds_set_position` (alphabetical: `p` before `s`) | `set_sound_position` reads `pair_id` | Claude — from the architecture |
 | A3 | Storage `sounds` delete policy | Unchanged (own or partner's folder via `is_paired_with`) | The outbox deletes the row before the file | Claude — from the architecture |
 | A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 until [44] gives the tested size | The architecture's stated default | Claude — straightforward |
-| [43] | Cron authentication | A secret key on `apikey`, `verify_jwt = false`, and the function compares the key itself with a plain `!==`, not a constant-time comparison: the key is long and random and the call goes over a network. See [Scheduled job](#scheduled-job-new) | The legacy `service_role` key is [being retired](https://supabase.com/docs/guides/getting-started/api-keys), and `verify_jwt` also lets the `anon` key through | Claude — from the [43] spike |
+| [43] | Cron authentication | A secret key on `apikey`, `verify_jwt = false`, and the function checks the key itself against every key in `SUPABASE_SECRET_KEYS`, with a plain comparison rather than a constant-time one: the key is long and random and the call goes over a network. See [Scheduled job](#scheduled-job-new) | The legacy `service_role` key is [being retired](https://supabase.com/docs/guides/getting-started/api-keys), and `verify_jwt` also lets the `anon` key through. Accepting every secret key, not only `default`, lets a replacement key have any name; each of those keys already has full `service_role` access | Claude — from the [43] spike |
 | [42] D3 | Signed URL minted while paired | Accepted: it keeps working after the pair ends. No extra work here | The app creates no signed links, an ex could already have saved the files, and the 7-day purge removes them | User |
 
 ## Overview
@@ -186,17 +186,17 @@ verify_jwt = false
 The function's own check is then the only thing that protects it, so it comes before any work. `serve()` in `_shared/supabase.ts` cannot be used, because it requires a signed-in user.
 
 ```ts
-const secretKey = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!).default;
+const secretKeys = Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!));
 
 Deno.serve((req) => {
-  if (req.headers.get("apikey") !== secretKey) {
+  if (!secretKeys.includes(req.headers.get("apikey"))) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
   return Response.json({ purged: 0 });
 });
 ```
 
-The last line stands in for the purge. With this code, no key, the `anon` key, the publishable key, the legacy `service_role` key, a wrong secret key and the right secret key sent as `Authorization: Bearer` all get 401. Only the secret key on `apikey` gets 200.
+The last line stands in for the purge. With this code, no key, the `anon` key, the publishable key, the legacy `service_role` key, a wrong secret key and the right secret key sent as `Authorization: Bearer` all get 401. Only a secret key from `SUPABASE_SECRET_KEYS` on `apikey` gets 200. The function accepts every key there, whatever its name, so any secret key of the project can start a purge.
 
 `verify_jwt` cannot do this job. Measured with a function that only reported its headers:
 
@@ -243,13 +243,13 @@ The statement creates a missing secret and updates an existing one, so it is saf
 #### Vault and deploy, hosted
 Nothing here was run on hosted. The statement in step 2 was run on the local stack with a dummy key; the rest comes from the docs.
 
-1. In **Settings > API Keys**, copy the secret key named `default`, creating one if the project has none.
-2. In the SQL Editor, paste the key over the placeholder and run:
+1. In **Settings > API Keys**, copy a secret key, creating one if the project has none.
+2. In the SQL Editor, run `show log_statement;`. The platform default is `ddl`; with `all`, even a successful run of the statement below writes the key to the database log, so change that first. Then paste the key over the placeholder and run:
 
    ```sql
    with wanted(name, secret) as (values
      ('project_url', 'https://nxqcwchrigseounzkvvz.supabase.co'),
-     ('secret_key', '<the default secret key>')
+     ('secret_key', '<the secret key>')
    )
    select case when s.id is null then vault.create_secret(w.secret, w.name)::text
                else vault.update_secret(s.id, w.secret)::text end
@@ -260,13 +260,21 @@ Nothing here was run on hosted. The statement in step 2 was run on the local sta
 Hosted functions get `SUPABASE_SECRET_KEYS` [by default](https://supabase.com/docs/guides/functions/secrets), so no `supabase secrets set` is needed.
 
 #### Keeping the key out of the database log
-Postgres logs the statement behind an error, key and all (`log_min_error_statement` is `error` on the local stack, which is also the [Postgres default](https://www.postgresql.org/docs/17/runtime-config-logging.html); not checked on hosted).
+Postgres logs the statement behind an error, key and all (`log_min_error_statement` is `error` on the local stack, and Supabase's [log config page](https://supabase.com/docs/guides/database/postgres/postgres-log-config) lists `error` as the platform default).
 
 - Do not call `vault.create_secret` on its own for a name that exists. It fails on the unique name and the key is logged. The statement above avoids this.
 - The statement above can still log the key if it errors: a misspelt keyword, function, table or column, a missing quote, bracket or comma, or anything else that makes it fail. Run it as written and change only the placeholder.
-- If any statement that contains the key ever errors, replace the key, then run the statement above with the new one.
+- If any statement that contains the key ever errors, [replace the key](#replacing-the-key).
 
-After the `default` key is replaced for any reason, run the statement again with the new key. Until then the job gets a 401 every night while `cron.job_run_details` says `succeeded`.
+#### Replacing the key
+The function accepts every secret key in `SUPABASE_SECRET_KEYS`, so the new one can have any name. The [docs](https://supabase.com/docs/guides/getting-started/api-keys) describe it as a dictionary keyed by key name. Supabase's [rotation guide](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) creates the new key first and deletes the old one afterwards. The spike rehearsed these steps locally, running the function under Deno with dummy named keys, not on hosted. Do them in one sitting:
+
+1. In **Settings > API Keys**, create a new secret key.
+2. Run the Vault statement (step 2 above) with the new key.
+3. [Run the job by hand](#running-it-and-seeing-failures) and check that `net._http_response` shows 200. On a 401, check the key that was pasted, then run `supabase functions deploy purge-ended-pairs` and run the job again. Whether hosted needs that redeploy to see a new key was not checked.
+4. Only after the 200, delete the old key. Run the job by hand once more; it must still return 200.
+
+Until the old key is deleted, the only scheduled run that can fail is one between steps 2 and 3, and only if step 3 would not return 200. If the old key has to be deleted at once because someone is using it, the job gets a 401 from then until step 3 returns 200. A run that gets a 401 still shows as `succeeded` in `cron.job_run_details`.
 
 #### When a secret is missing
 With either secret missing or empty (for example right after `supabase db reset`), the job queues nothing. `cron.job_run_details` shows `succeeded` with `return_message` `0 rows`; a run that queued a request shows `1 row`.
@@ -305,7 +313,7 @@ Hosted plan: the docs pages for `pg_cron`, `pg_net` and Vault name no plan requi
 **Trigger:** the daily cron.
 
 **What it does:**
-1. Rejects any caller that doesn't send the secret key on `apikey` ([Function config and caller check](#function-config-and-caller-check)).
+1. Rejects any caller that doesn't send one of the project's secret keys on `apikey` ([Function config and caller check](#function-config-and-caller-check)).
 2. Picks up to 20 pairs with `ended_at < now() - interval '7 days'`.
 3. For each: collects `notes.image_path` and `sounds.audio_path` by `pair_id`, removes them with `storage.from(bucket).remove(paths)` in chunks, then runs `delete from pairs where id = $1 and ended_at < now() - interval '7 days'`.
 4. Returns `{purged: n}`.
