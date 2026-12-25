@@ -43,10 +43,10 @@ Needs [33] merged (it provides `ended_at`, `current_pair_id()` and seed users 2A
 A written yes or no per user (partner, stranger, ex, ex after re-pair), with the exact policy text that passed. If it fails: the fallback to adopt in [34] (a pair-folder rule), stated precisely enough to build. Recorded in the architecture Risks row 'Storage policies with `exists`…' and in [34]'s Data Model if the policy text changes.
 
 ## Acceptance Criteria
-- [ ] AC1: The partner can read the pair's files; the stranger and the ex cannot; after a re-pair within 7 days both can again.
-- [ ] AC2: The written answer includes the policy text that passed, or the fallback.
-- [ ] AC3: The architecture Risks row is updated and no throwaway files remain.
-- [ ] AC4: `supabase db reset && supabase test db` passes with the repo unchanged.
+- [x] AC1: The partner can read the pair's files; the stranger and the ex cannot; after a re-pair within 7 days both can again.
+- [x] AC2: The written answer includes the policy text that passed, or the fallback.
+- [x] AC3: The architecture Risks row is updated and no throwaway files remain.
+- [x] AC4: `supabase db reset && supabase test db` passes with the repo unchanged.
 
 ---
 *Status: READY — ticket [42]*

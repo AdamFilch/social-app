@@ -5,7 +5,6 @@ Everything still open across the project: unanswered questions, spikes, TBDs and
 | # | Item | Kind | Source | Blocks |
 |---|---|---|---|---|
 | 2 | Expected users in 1 year, and the hosted Supabase plan | Question | [onboarding-pairing](architecture/onboarding-pairing.md) Open questions 3 | [33] Open Questions (scaling baseline) |
-| 4 | Do the storage read rules hide files from an ex-partner? | Spike (pgTAP) | onboarding-pairing Risks | [42] spike → [34] |
 | 5 | `pg_net` URL and Vault secret setup, locally and on hosted | TBD | onboarding-pairing Risks | [43] spike → [34] |
 | 6 | How many paths `storage.remove` accepts per call | TBD | onboarding-pairing Risks | [44] spike → [34], [32] |
 | 7 | Notes are cached in memory only, so they can't be viewed offline | Parked feature | onboarding-pairing D16 | — |
@@ -34,3 +33,4 @@ Everything still open across the project: unanswered questions, spikes, TBDs and
 | 36 | Proposed guardrail: `scripts/checks/sheets-close-on-call.sh` in the `conventions` job. It fails when a file has `.sheet(` or `.fullScreenCover(` but no `.onChange(of: calls.phase)`, skipping `Buttercup/Pair/` and `SignInSheet.swift`. Bug class: a sheet opened from a tab is left to SwiftUI when a call comes in. Baseline impact 2: the note composer covers in `CallingView.swift` and `NotesTab.swift`, not checked in the app | Proposed guardrail (Adam to approve) | [24] code review, PR #31 | — |
 | 37 | Should an incoming call keep unsaved changes in the Edit sound sheet? Today the sheet closes and they are lost without a prompt | Question (Adam) | [24] verifier, PR #31 | — |
 | 38 | [24] review and verifier leftovers: releasing a drag over the tab bar saves the new order; an edit writes all four fields, so it can undo the partner's newer rename or trim; a storage error not known as permanent holds later sound actions with no limit; a trim handle jumps when touched off-centre, and the two handles' touch areas overlap at short trims; the confirm cards don't stack or scroll at accessibility text sizes; no hint when the emoji keyboard is off | Polish | [24] code review and verifier, PR #31 | — |
+| 39 | A signed URL minted while paired still returns the file after leaving (HTTP 200 locally), for as long as the requester asked. The app mints none, and the purge deletes the files after 7 days. Accept this? | Question (Adam) | [42] spike, onboarding-pairing Risks | — |
