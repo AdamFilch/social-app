@@ -17,7 +17,7 @@ final class SoundRecorder {
     private var recorder: AVAudioRecorder?
     private var task: Task<Void, Never>?
 
-    let fileURL = Outbox.directory.appending(path: "Recordings/draft.m4a")
+    let fileURL = SoundsStore.recordings.appending(path: "draft.m4a")
 
     var durationMs: Int { Int(elapsed * 1000) }
 

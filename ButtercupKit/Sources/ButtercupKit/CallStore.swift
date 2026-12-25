@@ -35,6 +35,7 @@ public final class CallStore: NSObject {
     private var timeout: Task<Void, Never>?
     private var listening = false
     private var reconnecting = false
+    private var epoch = 0
 
     public init(session: SessionStore) {
         self.session = session
@@ -60,29 +61,33 @@ public final class CallStore: NSObject {
 
     public func resync() async {
         guard let me = session.me?.id else { return }
+        let started = epoch
         let query = session.client.from("calls").select()
         let rows: [Call]? = if let call {
             try? await query.eq("id", value: call.id).execute().value
         } else {
             try? await query.eq("callee_id", value: me).eq("status", value: "ringing").execute().value
         }
-        for row in rows ?? [] { await apply(row) }
+        for row in rows ?? [] where started == epoch { await apply(row) }
     }
 
     public func loadHistory() async {
-        history = try? await session.client.from("calls").select()
+        let started = epoch
+        let rows: [Call]? = try? await session.client.from("calls").select()
             .order("created_at", ascending: false)
             .limit(50)
             .execute()
             .value
+        if started == epoch, let rows { history = rows }
     }
 
     public func startCall(video: Bool) async {
         guard phase == .idle else { return }
         phase = .outgoing
+        let started = epoch
         do {
             let response = try await invoke("start-call", ["kind": video ? "video" : "audio"])
-            guard phase == .outgoing, call == nil else { return }
+            guard started == epoch, phase == .outgoing, call == nil else { return }
             call = response.call
             if response.incoming == true {
                 phase = .incoming
@@ -96,6 +101,7 @@ public final class CallStore: NSObject {
             }
             try await join(response, camera: video)
         } catch {
+            guard started == epoch else { return }
             await fail(error)
         }
     }
@@ -103,13 +109,15 @@ public final class CallStore: NSObject {
     public func answer() async {
         guard phase == .incoming, let call else { return }
         phase = .connecting
+        let started = epoch
         do {
             let response = try await invoke("answer-call", ["call_id": call.id.uuidString])
+            guard started == epoch else { return }
             self.call = response.call
             try await join(response, camera: call.isVideo)
-        } catch where errorCode(error) == "call_not_ringing" {
-            leave()
         } catch {
+            guard started == epoch else { return }
+            if errorCode(error) == "call_not_ringing" { return leave() }
             await fail(error)
         }
     }
@@ -123,12 +131,13 @@ public final class CallStore: NSObject {
         }
         let reason = reason ?? fallback
         leave()
+        let started = epoch
         do {
             _ = try await invoke("end-call", ["call_id": call.id.uuidString, "reason": reason])
         } catch {
-            failure = .unreachable
+            if started == epoch { failure = .unreachable }
         }
-        await loadHistory()
+        if started == epoch { await loadHistory() }
     }
 
     public func toggleMic() async {
@@ -164,6 +173,7 @@ public final class CallStore: NSObject {
         do {
             if on, front, let videoSource {
                 let track = await LocalVideoTrack.createBufferTrack(name: "camera", source: .camera)
+                guard self.room === room else { return }
                 if let capturer = track.capturer as? BufferCapturer { videoSource(capturer) }
                 try await room.localParticipant.publish(videoTrack: track)
             } else if on {
@@ -252,8 +262,23 @@ public final class CallStore: NSObject {
     }
 
     private func fail(_ error: Error) async {
+        if errorCode(error) == "not_paired" {
+            leave()
+            await session.refresh()
+            if session.partner != nil { failure = .unreachable }
+            return
+        }
         failure = errorCode(error) == "busy" ? .busy : .unreachable
         await end()
+    }
+}
+
+extension CallStore {
+    public func reset() {
+        epoch += 1
+        leave()
+        history = nil
+        failure = nil
     }
 
     private struct Response: Decodable {

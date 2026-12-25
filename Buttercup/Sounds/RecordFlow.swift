@@ -39,6 +39,7 @@ struct RecordFlow: View {
         .animation(.easeOut(duration: 0.15), value: phase)
         .animation(.easeOut(duration: 0.15), value: confirming)
         .sensoryFeedback(.error, trigger: errors)
+        .onDisappear(perform: close)
         .onChange(of: open) { _, isOpen in
             if isOpen, phase == nil { Task { await begin() } }
         }
@@ -261,7 +262,9 @@ private extension RecordFlow {
         title = ""
         saveFailed = false
         phase = .preparing
-        guard await recorder.permission() == .granted else {
+        let permission = await recorder.permission()
+        guard session.state == .ready else { return }
+        guard permission == .granted else {
             phase = .denied
             errors += 1
             return

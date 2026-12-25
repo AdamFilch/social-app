@@ -39,9 +39,16 @@ public enum NoteSendResult: Sendable {
 public final class NotesStore {
     public let outbox: Outbox
     private let images = NSCache<NSUUID, UIImage>()
+    private var imageEpoch = 0
 
     public init(outbox: Outbox) {
         self.outbox = outbox
+    }
+
+    public func reset() {
+        imageEpoch += 1
+        images.removeAllObjects()
+        outbox.reset()
     }
 
     public func send(imageData: Data) throws -> NoteSendResult {
@@ -69,8 +76,10 @@ public final class NotesStore {
 
     public func image(for note: NoteRecord) async -> UIImage? {
         if let image = images.object(forKey: note.id as NSUUID) { return image }
+        let epoch = imageEpoch
         guard let data = try? await outbox.client.storage.from("notes").download(path: note.imagePath),
               let image = UIImage(data: data) else { return nil }
+        guard epoch == imageEpoch else { return image }
         images.setObject(image, forKey: note.id as NSUUID)
         return image
     }

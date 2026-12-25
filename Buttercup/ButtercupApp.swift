@@ -42,9 +42,18 @@ struct ButtercupApp: App {
         _stickers = State(initialValue: stickers)
         let container = try! ModelContainer(for: Note.self, OutboxAction.self, configurations: ModelConfiguration(groupContainer: .identifier(Outbox.appGroup)))
         let outbox = Outbox(client: session.client, container: container)
+        outbox.canSend = { await session.refresh() }
         outbox.onOnline = { Task { await session.refresh() } }
-        _notes = State(initialValue: NotesStore(outbox: outbox))
-        _sounds = State(initialValue: SoundsStore(client: session.client, outbox: outbox))
+        outbox.onNotPaired = { Task { await session.refresh() } }
+        let notes = NotesStore(outbox: outbox)
+        let sounds = SoundsStore(client: session.client, outbox: outbox)
+        session.onPairEnded = {
+            calls.reset()
+            notes.reset()
+            sounds.reset()
+        }
+        _notes = State(initialValue: notes)
+        _sounds = State(initialValue: sounds)
     }
 
     var body: some Scene {
