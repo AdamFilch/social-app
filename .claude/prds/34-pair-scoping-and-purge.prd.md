@@ -48,7 +48,7 @@ Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and mo
 | A2 | Trigger order on `sounds` | `sounds_pair_id` fires before `sounds_set_position` (alphabetical: `p` before `s`) | `set_sound_position` reads `pair_id` | Claude — from the architecture |
 | A3 | Storage `sounds` delete policy | Unchanged (own or partner's folder via `is_paired_with`) | The outbox deletes the row before the file | Claude — from the architecture |
 | A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 until [44] gives the tested size | The architecture's stated default | Claude — straightforward |
-| [42] D1 | Signed URL minted while paired | Accepted: it keeps working after the pair ends. No extra work here | The app creates no signed links, an ex could already have saved the files, and the 7-day purge removes them | User |
+| [42] D3 | Signed URL minted while paired | Accepted: it keeps working after the pair ends. No extra work here | The app creates no signed links, an ex could already have saved the files, and the 7-day purge removes them | User |
 
 ## Overview
 `current_pair_id()` ([33]) is the one lookup every policy uses, written as `(select public.current_pair_id())` so Postgres runs it once per statement. A row is visible when its `pair_id` equals the caller's current pair. When the pair ends, `current_pair_id()` is null for both people, so nothing matches. A reactivation brings the same `pair_id` back.
@@ -142,12 +142,12 @@ alter policy "sounds bucket select own or partner" on storage.objects using (
 
 Why each part is there:
 - Without the `has_hidden_row` condition, the ex reads and lists everything they uploaded.
-- Without the `check` on `image_path`, someone in a new pair can insert a note that points at an old file, their own or their ex's, and read it again. The purge could also delete another pair's file through such a row.
+- Without the `check` on `image_path`, someone in a new pair can insert a note that points at an old pair's file, their own or their ex's, and purging the new pair would delete that file.
 - A policy that needs a visible row hides a partner's file once its row is deleted, so `storage.remove` returns an empty list and leaves the file behind. Sounds delete the row first ([A3](#decision-log)). `has_hidden_row` is false for a deleted row, so removal still works.
 
-`has_hidden_row` repeats the `pair_id` rule of the table policies. If `notes` or `sounds` select ever hides rows for another reason, change it too. It is also callable as an RPC, and only says whether a path the caller already knows has a row outside their current pair.
+`has_hidden_row` repeats the `pair_id` rule of the table policies. If `notes` or `sounds` select ever hides rows for another reason, change it too. It is also callable as an RPC, where for `notes` and `sounds` it only says whether a path the caller already knows has a row outside their current pair.
 
-A file whose row was deleted but whose removal failed stays readable by the folder's owner and by whoever is their partner later, a new one included, and the purge never finds it (open item 44).
+A file has no row if its row was deleted and the removal failed, or if it was uploaded and its row was never inserted. Either way it stays readable by the folder's owner and by whoever is their partner later, a new one included, and the purge never finds it (open item 44).
 
 ### Scheduled job (**new**)
 `purge-ended-pairs`, daily: `net.http_post` (`pg_net`) to the Edge Function, using the project URL and a service key read from Vault.
@@ -178,7 +178,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 |---|---|
 | `pair_id not null` on notes, sounds, calls | Any insert that bypasses the trigger or runs for an unpaired sender fails with `not_paired`. `Outbox` handles this in [41] |
 | RLS by pair | Seed notes, sounds and calls need the backfill; `seed.sql` inserts run as superuser and rely on `sender_id` |
-| Storage select by row | A file with a row in another pair is unreadable by everyone. A file whose row is deleted stays readable, and removable, by the folder's owner and their current partner, so the existing delete-row-then-file order keeps working |
+| Storage select by row | A file with a row is unreadable by anyone outside that pair, and by everyone once it ends. A file whose row is deleted stays readable by the folder's owner and their current partner. The owner can remove it, and for sounds so can the partner, so the existing delete-row-then-file order keeps working |
 | `check` on `notes.image_path` | The `'old'` path in `rls_rpc.test.sql` line 78 must become `<sender_id>/<id>.heic`; that is the only existing test the constraint breaks. The app and the seed already write this form |
 | `sounds.test.sql`, `rls_rpc.test.sql`, `calls_rules.test.sql`, function tests | Update expectations; add the ex-partner cases |
 
@@ -208,7 +208,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 - **Spike answers**: build with the answers recorded by [42] (storage read policy text), [43] (`pg_net` URL and Vault steps) and [44] (chunk size).
 - **Migration**: [Data Model](#data-model).
 - **Edge Functions**: [Writers](#writers).
-- **Tests**: pgTAP and Deno for paired, partner, stranger and ex. For storage also cover: the ex cannot read their own uploads; a note insert with the caller's own old path under a new id, or with an ex's path, fails with `23514`; neither a new partner nor the owner can delete a hidden old-pair file; a partner can remove a sound file after deleting its row; and an upload with no row yet succeeds.
+- **Tests**: pgTAP and Deno for paired, partner, stranger and ex. For storage also cover: the ex cannot read their own uploads; a note insert by a caller who is in a new pair (an unpaired one gets `not_paired` first), with their own old path under a new id or with an ex's path, fails with `23514`; `anon` cannot execute `has_hidden_row`; neither a new partner nor the owner can delete a hidden old-pair file; a partner can remove a sound file after deleting its row; and an upload with no row yet succeeds.
 
 ## Features Catalog
 - **Extends**: #1 Accounts and pairing. Also touches the notes, sounds and calls entries' visibility rules.
@@ -220,9 +220,9 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| A signed URL minted before leaving works until it expires | Low | An ex could fetch a file they could already download while paired | Accepted ([42] D1): the app mints none and the purge deletes the files after 7 days |
+| A signed URL minted before leaving works until it expires | Low | An ex could fetch a file they could already download while paired | Accepted ([42] D3): the app mints none, and the purge deletes the pair's files after 7 days |
 | A new partner deletes old-pair sound files in your folder by guessing the UUID path | Low | Lost old files | A file with a row is hidden, so it cannot be deleted either (tested). Only a file with no row is exposed |
-| A file with no row follows its owner into a new pair: the new partner can list, read and delete it | Low: needs a failed file removal | Old audio or a note seen by someone else; the purge never removes it | Open item 44, for Adam to accept or close |
+| A file with no row (removal failed after the row was deleted, or the row was never inserted) follows its owner into a new pair: the new partner can list and read it, and delete it if it is a sound file | Low | Old audio or a note seen by someone else; the purge never removes it | Open item 44, for Adam to accept or close |
 
 ---
 *Status: READY — ticket [34]*
