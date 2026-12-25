@@ -48,7 +48,7 @@ Adds `pair_id` to `notes`, `sounds` and `calls`, set by a shared trigger, and mo
 | A2 | Trigger order on `sounds` | `sounds_pair_id` fires before `sounds_set_position` (alphabetical: `p` before `s`) | `set_sound_position` reads `pair_id` | Claude — from the architecture |
 | A3 | Storage `sounds` delete policy | Unchanged (own or partner's folder via `is_paired_with`) | The outbox deletes the row before the file | Claude — from the architecture |
 | A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 until [44] gives the tested size | The architecture's stated default | Claude — straightforward |
-| [43] | Cron authentication | A secret key on `apikey`, `verify_jwt = false`, and the function compares the key itself. See [Scheduled job](#scheduled-job-new) | The legacy `service_role` key is [being retired](https://supabase.com/docs/guides/getting-started/api-keys), and `verify_jwt` also lets the `anon` key through | Claude — from the [43] spike |
+| [43] | Cron authentication | A secret key on `apikey`, `verify_jwt = false`, and the function compares the key itself with a plain `!==`, not a constant-time comparison: the key is long and random and the call goes over a network. See [Scheduled job](#scheduled-job-new) | The legacy `service_role` key is [being retired](https://supabase.com/docs/guides/getting-started/api-keys), and `verify_jwt` also lets the `anon` key through | Claude — from the [43] spike |
 | [42] D3 | Signed URL minted while paired | Accepted: it keeps working after the pair ends. No extra work here | The app creates no signed links, an ex could already have saved the files, and the 7-day purge removes them | User |
 
 ## Overview
@@ -171,7 +171,7 @@ select cron.schedule('purge-ended-pairs', '47 3 * * *', $$
       max(decrypted_secret) filter (where name = 'secret_key') as key
     from vault.decrypted_secrets
   ) s
-  where s.url is not null and s.key is not null
+  where s.url <> '' and s.key <> ''
 $$);
 ```
 
@@ -227,30 +227,49 @@ Run from the repo root after every `supabase db reset`, which removes the secret
 eval "$(supabase status -o env 2>/dev/null | grep '^SECRET_KEY=')"
 if [ -z "$SECRET_KEY" ]; then echo 'No key: run from the repo root with the stack up'; else
 docker exec -i supabase_db_buttercup psql -U postgres -v ON_ERROR_STOP=1 -v key="$SECRET_KEY" <<'SQL'
-select vault.create_secret('http://api.supabase.internal:8000', 'project_url');
-select vault.create_secret(:'key', 'secret_key');
+with wanted(name, secret) as (values
+  ('project_url', 'http://api.supabase.internal:8000'),
+  ('secret_key', :'key')
+)
+select case when s.id is null then vault.create_secret(w.secret, w.name)::text
+            else vault.update_secret(s.id, w.secret)::text end
+from wanted w left join vault.secrets s using (name);
 SQL
 fi
 ```
 
-Secret names are unique, so a second `create_secret` fails. To change a value, use `select vault.update_secret(id, '<new value>') from vault.secrets where name = 'secret_key';`.
+The statement creates a missing secret and updates an existing one, so it is safe to run again, and running it again is how a value is changed.
 
 #### Vault and deploy, hosted
-Not run. From the docs:
+Nothing here was run on hosted. The statement in step 2 was run on the local stack with a dummy key; the rest comes from the docs.
 
 1. In **Settings > API Keys**, copy the secret key named `default`, creating one if the project has none.
-2. In the SQL Editor (or the dashboard's Vault page):
+2. In the SQL Editor, paste the key over the placeholder and run:
 
    ```sql
-   select vault.create_secret('https://nxqcwchrigseounzkvvz.supabase.co', 'project_url');
-   select vault.create_secret('<the default secret key>', 'secret_key');
+   with wanted(name, secret) as (values
+     ('project_url', 'https://nxqcwchrigseounzkvvz.supabase.co'),
+     ('secret_key', '<the default secret key>')
+   )
+   select case when s.id is null then vault.create_secret(w.secret, w.name)::text
+               else vault.update_secret(s.id, w.secret)::text end
+   from wanted w left join vault.secrets s using (name);
    ```
-3. `supabase functions deploy purge-ended-pairs`, then `supabase db push`.
+3. `supabase functions deploy purge-ended-pairs`, then `supabase db push`, then `supabase functions deploy start-call` straight away. The push makes `calls.pair_id` `not null` and only the new `start-call` sets it, so new calls fail between the last two commands.
 
 Hosted functions get `SUPABASE_SECRET_KEYS` [by default](https://supabase.com/docs/guides/functions/secrets), so no `supabase secrets set` is needed.
 
+#### Keeping the key out of the database log
+Postgres logs the statement behind an error, key and all (`log_min_error_statement` is `error` on the local stack, which is also the [Postgres default](https://www.postgresql.org/docs/17/runtime-config-logging.html); not checked on hosted).
+
+- Do not call `vault.create_secret` on its own for a name that exists. It fails on the unique name and the key is logged. The statement above avoids this.
+- The statement above can still log the key if it errors: a misspelt keyword, function, table or column, a missing quote, bracket or comma, or anything else that makes it fail. Run it as written and change only the placeholder.
+- If any statement that contains the key ever errors, replace the key, then run the statement above with the new one.
+
+After the `default` key is replaced for any reason, run the statement again with the new key. Until then the job gets a 401 every night while `cron.job_run_details` says `succeeded`.
+
 #### When a secret is missing
-With either secret missing (for example right after `supabase db reset`), the job queues nothing. `cron.job_run_details` shows `succeeded` with `return_message` `0 rows`; a run that queued a request shows `1 row`.
+With either secret missing or empty (for example right after `supabase db reset`), the job queues nothing. `cron.job_run_details` shows `succeeded` with `return_message` `0 rows`; a run that queued a request shows `1 row`.
 
 Keep the `where` clause. Without it, a missing `project_url` makes `net.http_post` fail on a not-null constraint, and Postgres writes the failing row, **secret key included**, into `cron.job_run_details.return_message` and the database log. The spike reproduced this.
 
@@ -261,7 +280,7 @@ To run the job's command once, without waiting for the schedule:
 do $$ begin execute (select command from cron.job where jobname = 'purge-ended-pairs'); end $$;
 ```
 
-A few seconds later, read the result:
+A few seconds later, read the result. A run started this way writes no `cron.job_run_details` row, so the second query lists only scheduled runs:
 
 ```sql
 select id, status_code, timed_out, error_msg, content from net._http_response order by id desc limit 5;
@@ -271,7 +290,7 @@ order by start_time desc limit 5;
 ```
 
 - `net.http_post` is asynchronous. It queues a row and returns an id, and the request is sent only after the transaction commits.
-- `succeeded` with `1 row` in `cron.job_run_details` means the request was queued, not that the purge worked. A 401, a 404, an unknown host and a timeout show up only in `net._http_response` (and, on hosted, in the function's logs).
+- `succeeded` with `1 row` in `cron.job_run_details` means the request was queued, not that the purge worked. A 401, a 404, an unknown host and a timeout show up in `net._http_response`, not in the cron history.
 - Responses are kept for [6 hours](https://supabase.com/docs/guides/database/extensions/pg_net) and the table is unlogged.
 - The default timeout is 5000 ms in 0.20.4 (the docs page says 2000). After a timeout the row has `timed_out = true` and no status, while the local function carried on and finished. The job sets 150000, the hosted [request idle timeout](https://supabase.com/docs/guides/functions/limits).
 - A request queued while a slow one was in flight was sent only after the slow one finished. Nothing else in the repo uses `pg_net` today.
