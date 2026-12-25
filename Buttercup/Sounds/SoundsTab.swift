@@ -4,11 +4,17 @@ import SwiftUI
 struct SoundsTab: View {
     @Environment(SessionStore.self) private var session
     @Environment(SoundsStore.self) private var store
+    @Environment(CallStore.self) private var calls
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     let soundsChanged: Int
     @Binding var recordOpen: Bool
+    @Binding var deleting: SoundRecord?
     @State private var sounds: [SoundRecord]?
+    @State private var editing: SoundRecord?
+    @State private var dragging: UUID?
+    @State private var dragLive = false
+    @State private var dragProviders = 0
     @State private var player = SoundPlayer()
     @State private var refresh = 0
 
@@ -23,7 +29,8 @@ struct SoundsTab: View {
                     SettingsAvatarButton()
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 12) {
-                    RecordTile(sticker: !recordOpen) { recordOpen = true }
+                    RecordTile(sticker: !recordOpen && deleting == nil) { recordOpen = true }
+                        .onDrop(of: [.text], delegate: tileDrop(target: nil))
                     ForEach(sounds ?? []) { sound in
                         tile(sound)
                             .transition(.opacity)
@@ -51,12 +58,16 @@ struct SoundsTab: View {
             .padding(.bottom, 24)
         }
         .background(Color("Background"))
+        .onDrop(of: [.text], delegate: tileDrop(target: nil, reorders: false))
+        .sheet(item: $editing) { EditSoundSheet(sound: $0) }
         .sensoryFeedback(.error, trigger: player.failures)
         .onAppear { if sounds == nil { sounds = store.all } }
         .task(id: refresh) { await load() }
-        .onChange(of: store.pending) { withAnimation(.easeOut(duration: 0.2)) { sounds = store.all } }
+        .onChange(of: store.all) { _, rows in if let rows { show(rows) } }
         .onChange(of: soundsChanged) { refresh += 1 }
         .onChange(of: recordOpen) { _, open in if open { player.stop() } }
+        .onChange(of: editing) { _, sound in if sound != nil { player.stop() } }
+        .onChange(of: calls.phase) { _, phase in if phase == .incoming { editing = nil } }
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh += 1 } }
     }
 
@@ -67,14 +78,157 @@ struct SoundsTab: View {
                 sound: sound,
                 progress: playing ? player.progress(at: context.date) : nil,
                 loading: player.loadingID == sound.id,
-                failed: player.failedID == sound.id
+                failed: player.failedID == sound.id,
+                slot: dragLive && dragging == sound.id
             ) { player.tap(sound, store: store) }
         }
+        .accessibilityAction(named: "Edit") { editing = sound }
+        .accessibilityAction(named: "Delete") { deleting = sound }
+        .accessibilityAction(named: "Move earlier") { move(sound, by: -1) }
+        .accessibilityAction(named: "Move later") { move(sound, by: 1) }
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contextMenu {
+            Button("Edit", systemImage: "pencil") { dragging = nil; editing = sound }
+            Button("Delete", systemImage: "trash", role: .destructive) { dragging = nil; deleting = sound }
+        }
+        .onDrag {
+            player.stop()
+            dragLive = false
+            dragging = sound.id
+            let provider = DragProvider(object: sound.id.uuidString as NSString)
+            dragProviders += 1
+            provider.onEnd = endDrag
+            return provider
+        } preview: {
+            SoundTile(sound: sound, progress: nil) {}
+                .frame(width: 116, height: 108)
+        }
+        .onDrop(of: [.text], delegate: tileDrop(target: sound.id))
+    }
+
+    private func tileDrop(target: UUID?, reorders: Bool = true) -> TileDrop {
+        TileDrop(
+            target: target,
+            reorders: reorders,
+            sounds: $sounds,
+            dragging: dragging,
+            begin: { dragLive = true },
+            commit: commit
+        )
+    }
+
+    private func move(_ sound: SoundRecord, by offset: Int) {
+        guard var ids = sounds?.map(\.id), let from = ids.firstIndex(of: sound.id),
+              ids.indices.contains(from + offset) else { return }
+        ids.swapAt(from, from + offset)
+        store.reorder(ids)
+    }
+
+    private func endDrag() {
+        dragProviders -= 1
+        guard dragProviders == 0, dragging != nil else { return }
+        dragging = nil
+        dragLive = false
+        if let rows = store.all { withAnimation(.easeOut(duration: 0.2)) { sounds = rows } }
+    }
+
+    private func commit() {
+        guard dragging != nil else { return }
+        let live = dragLive
+        dragging = nil
+        dragLive = false
+        guard live, let ids = sounds?.map(\.id) else { return }
+        if ids != store.all?.map(\.id) { store.reorder(ids) }
     }
 
     private func load() async {
         guard let rows = try? await store.sounds() else { return }
+        show(store.all ?? rows)
+    }
+
+    private func show(_ incoming: [SoundRecord]) {
+        var rows = incoming
+        if dragLive, let local = sounds?.map(\.id) {
+            rows = OutboxAction.ReorderSounds.apply(local, to: rows)
+        }
         if let id = player.playingID ?? player.loadingID, !rows.contains(where: { $0.id == id }) { player.stop() }
+        if let editing, !rows.contains(where: { $0.id == editing.id }) { self.editing = nil }
+        if let deleting, !rows.contains(where: { $0.id == deleting.id }) { self.deleting = nil }
         withAnimation(.easeOut(duration: 0.2)) { sounds = rows }
+    }
+}
+
+private struct TileDrop: DropDelegate {
+    let target: UUID?
+    let reorders: Bool
+    @Binding var sounds: [SoundRecord]?
+    let dragging: UUID?
+    let begin: () -> Void
+    let commit: () -> Void
+
+    func dropEntered(info _: DropInfo) {
+        if dragging != nil { begin() }
+        guard reorders, let dragging, var list = sounds,
+              let from = list.firstIndex(where: { $0.id == dragging }) else { return }
+        let destination = target.flatMap { id in list.firstIndex { $0.id == id } } ?? 0
+        guard from != destination else { return }
+        list.move(fromOffsets: [from], toOffset: destination > from ? destination + 1 : destination)
+        withAnimation(.easeOut(duration: 0.2)) { sounds = list }
+    }
+
+    func dropUpdated(info _: DropInfo) -> DropProposal? {
+        if dragging != nil { begin() }
+        return DropProposal(operation: .move)
+    }
+
+    func performDrop(info _: DropInfo) -> Bool {
+        let wasDragging = dragging != nil
+        commit()
+        return wasDragging
+    }
+}
+
+private final class DragProvider: NSItemProvider {
+    var onEnd: (@MainActor () -> Void)?
+
+    deinit {
+        let end = onEnd
+        Task { @MainActor in end?() }
+    }
+}
+
+struct DeleteSoundCard: View {
+    let sound: SoundRecord
+    let close: () -> Void
+    @Environment(SoundsStore.self) private var store
+    @Environment(SessionStore.self) private var session
+    @AccessibilityFocusState private var titleFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Delete “\(sound.title)”?")
+                .font(.title3.weight(.heavy))
+                .foregroundStyle(Color("TextPrimary"))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($titleFocused)
+            Text("It goes for both of you. \(session.partner?.displayName ?? "Your partner") won't have it either.")
+                .font(.body)
+                .foregroundStyle(Color("TextPrimary"))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 12) {
+                Button(action: close) { Text("Keep it").frame(maxWidth: .infinity) }
+                Button {
+                    store.delete(sound)
+                    close()
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                        .foregroundStyle(Color("Danger"))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .buttonStyle(PillButtonStyle(kind: .secondary))
+        }
+        .task { titleFocused = true }
     }
 }

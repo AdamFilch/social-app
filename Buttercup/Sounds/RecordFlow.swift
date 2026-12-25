@@ -53,9 +53,6 @@ struct RecordFlow: View {
         .onChange(of: calls.phase) { _, new in
             if new != .idle, phase == .recording || phase == .naming { close() }
         }
-        .onChange(of: title) { _, new in
-            if SoundRecord.titleLength(new) > SoundRecord.titleLimit { title = SoundRecord.limitedTitle(new) }
-        }
     }
 
     private var buttonLayout: AnyLayout {
@@ -154,24 +151,7 @@ private extension RecordFlow {
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(Color("TextSecondary"))
                     .accessibilityHidden(true)
-                HStack(spacing: 8) {
-                    TextField("Name", text: $title, prompt: prompt)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Color("TextPrimary"))
-                        .submitLabel(.done)
-                        .focused($fieldFocused)
-                        .onSubmit { if canSave { save() } }
-                        .accessibilityLabel("Name")
-                        .accessibilityHint("Required")
-                    Text("\(SoundRecord.titleLength(title))/\(SoundRecord.titleLimit)")
-                        .font(.footnote.weight(.bold).monospacedDigit())
-                        .foregroundStyle(Color("TextSecondary"))
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, 18)
-                .frame(minHeight: 48)
-                .background(Color("Background"), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color("Outline"), lineWidth: 2))
+                NameField(title: $title, focused: $fieldFocused) { if canSave { save() } }
                 if saveFailed {
                     Text("Couldn't save. Try again")
                         .font(.subheadline.weight(.semibold))
@@ -195,10 +175,6 @@ private extension RecordFlow {
                     .accessibilityHint(canSave ? "" : "Add a name first")
             }
         }
-    }
-
-    var prompt: Text {
-        Text("Like Miso's meow").foregroundStyle(Color("TextSecondary"))
     }
 
     func closeHeader(_ text: String) -> some View {
@@ -323,6 +299,36 @@ private extension RecordFlow {
         confirming = false
         phase = nil
         open = false
+    }
+}
+
+struct NameField: View {
+    @Binding var title: String
+    var focused: FocusState<Bool>.Binding
+    let onSubmit: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("Name", text: $title, prompt: Text("Like Miso's meow").foregroundStyle(Color("TextSecondary")))
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color("TextPrimary"))
+                .submitLabel(.done)
+                .focused(focused)
+                .onSubmit(onSubmit)
+                .accessibilityLabel("Name")
+                .accessibilityHint("Required")
+            Text("\(SoundRecord.titleLength(title))/\(SoundRecord.titleLimit)")
+                .font(.footnote.weight(.bold).monospacedDigit())
+                .foregroundStyle(Color("TextSecondary"))
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 18)
+        .frame(minHeight: 48)
+        .background(Color("Background"), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color("Outline"), lineWidth: 2))
+        .onChange(of: title) { _, new in
+            if SoundRecord.titleLength(new) > SoundRecord.titleLimit { title = SoundRecord.limitedTitle(new) }
+        }
     }
 }
 

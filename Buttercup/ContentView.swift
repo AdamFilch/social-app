@@ -35,6 +35,7 @@ struct ContentView: View {
     @State private var notesChanged = 0
     @State private var soundsChanged = 0
     @State private var recordOpen = false
+    @State private var deletingSound: SoundRecord?
     @State private var selection: AppTab = .calling
     @State private var toast: Toast?
     @State private var toastCount = 0
@@ -52,7 +53,7 @@ struct ContentView: View {
                         case .notes:
                             NotesTab(onSent: showToast, open: $openNotes, notesChanged: notesChanged)
                         case .sounds:
-                            SoundsTab(soundsChanged: soundsChanged, recordOpen: $recordOpen)
+                            SoundsTab(soundsChanged: soundsChanged, recordOpen: $recordOpen, deleting: $deletingSound)
                         }
                     }
                     .toolbar(.hidden, for: .tabBar)
@@ -93,8 +94,15 @@ struct ContentView: View {
         .onChange(of: calls.phase) { _, phase in
             if phase == .incoming { showsSettings = false }
         }
-        .accessibilityHidden(openNotes != nil || recordOpen)
+        .accessibilityHidden(openNotes != nil || recordOpen || deletingSound != nil)
         .overlay { RecordFlow(open: $recordOpen) }
+        .overlay {
+            DialogCard(isPresented: Binding(get: { deletingSound != nil }, set: { if !$0 { deletingSound = nil } })) {
+                if let sound = deletingSound {
+                    DeleteSoundCard(sound: sound) { deletingSound = nil }
+                }
+            }
+        }
         .overlay {
             DialogCard(isPresented: Binding(get: { openNotes != nil }, set: { if !$0 { openNotes = nil } })) {
                 if let open = openNotes {
