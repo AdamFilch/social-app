@@ -1,6 +1,6 @@
 # [44]: Spike: storage.remove paths per call
 
-**Source:** [architecture/onboarding-pairing.md](../architecture/onboarding-pairing.md) Risks. **Blocks:** [34], and [32] (its immediate purge reuses the same helper). **Open item:** Row 6 in [open-items.md](../open-items.md).
+**Source:** [architecture/onboarding-pairing.md](../../architecture/onboarding-pairing.md) Risks. **Blocks:** [34], and [32] (its immediate purge reuses the same helper). **Open item:** Row 6 in [open-items.md](../../open-items.md).
 
 A spike. It answers one question and changes no application code. It runs before the ticket it blocks so the answer is known before that ticket is built.
 
@@ -43,9 +43,9 @@ Against the local Storage API, upload small files to a scratch bucket path and c
 The safe chunk size to use (the largest tested size that works, with margin), the observed limit, and whether a missing file in the list fails the whole call. Recorded in the architecture Risks row 'storage.remove limit…', in [34] Decision Log A4, and in [32]'s reuse note for the storage helper.
 
 ## Acceptance Criteria
-- [ ] AC1: The answer states the tested sizes, where the first failure happened and the chunk size to use.
-- [ ] AC2: It states whether a missing path fails the call.
-- [ ] AC3: The architecture Risks row, [34] A4 and [32] are updated, and no throwaway files remain.
+- [x] AC1: The answer states the tested sizes, where the first failure happened and the chunk size to use.
+- [x] AC2: It states whether a missing path fails the call.
+- [x] AC3: The architecture Risks row, [34] A4 and [32] are updated, and no throwaway files remain.
 
 ---
-*Status: READY — ticket [44]*
+*Status: COMPLETED — PR #79*
