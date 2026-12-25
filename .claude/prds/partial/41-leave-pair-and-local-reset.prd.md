@@ -92,7 +92,7 @@ Partner, next refresh ─► unpaired confirmed ─► endedPartner = cached par
 - [x] AC4: `leave_pair` ends the call's server row (ringing or answered); the app also ends its own active call first via `CallStore.end()`.
 - [x] AC5: After leaving, the local outbox, notes, sounds, call history and caches are empty on the leaver's phone; the partner's phone does the same on its next refresh and shows the banner with the leaver's avatar tint and the 7-day copy; ✕ and pairing clear it.
 - [x] AC6: A partner who is offline keeps the cached tabs; when the connection returns, `refresh()` resets and shows the banner. A network failure alone never resets.
-- [ ] AC7: A queued note or sound insert that fails with `not_paired` is dropped, its uploaded file removed, and `refresh()` runs.
+- [x] AC7: A queued note or sound insert that fails with `not_paired` is dropped, its uploaded file removed, and `refresh()` runs.
 - [x] AC8: Sign out clears the same local data.
 - [ ] AC9: Re-pairing the same two within 7 days restores their data on both phones (checked with 2A↔2B).
 - [x] AC10: Build check passes; stepped through on two simulators with 2A and 2B.
@@ -119,7 +119,7 @@ Partner, next refresh ─► unpaired confirmed ─► endedPartner = cached par
 | AC4 | ✅ done | pgTAP `pairing.test.sql` ("AC9: ringing call is ended", "AC9: answered call is ended") covers the server row; the client runs `CallStore.end()` first as a safety net. A live LiveKit call wasn't run (open item 19) |
 | AC5 | ✅ done | Leaver's `notes/` and `Sounds/` folders and saved partner were gone; the partner's phone showed the banner with the pink tint and the 7-day copy; ✕ dismissed it |
 | AC6 | ✅ done | Partner cold-launched with the API stopped kept the tabs and files; after the API returned `refresh()` reset and showed the banner |
-| AC7 | ⚠️ unverified | `not_paired` path built in `Outbox`; the server only raises it once [34] (`set_pair_id()`) is merged, so it can't fire yet |
+| AC7 | ✅ done | Kit test over every `OutboxAction.Kind` with a stubbed `not_paired` reply: action dropped, upload removed, `onNotPaired` run. The real server can't raise it until [34] is merged (open item 17) |
 | AC8 | ✅ done | Sign out left no `notes/` or `Sounds/` and an empty saved session |
 | AC9 | ⚠️ unverified | 2A re-paired with 2B and the same pair row reopened, but the seed has no notes or sounds for 2A/2B, so restored data wasn't seen |
 | AC10 | ✅ done | Build check passes; stepped through on two simulators with 2A and 2B |
@@ -127,8 +127,8 @@ Partner, next refresh ─► unpaired confirmed ─► endedPartner = cached par
 ### Review fix-ups
 - Outbox flush now stops when `reset()` runs; `leavePair()` clears the partner and resets locally before refetching; `start-call` `not_paired` triggers `refresh()`; the banner and its shown tint are saved with the session so it survives a relaunch; a forced sign-out also resets; late sound and history loads are dropped after a reset.
 - After merging [23]: the reset also clears queued sound uploads and their files, pending tiles, the cached sound list and an open recording; a running flush inserts no row after a reset; late refresh, pairing and call replies are dropped; a server error during a token refresh keeps the session.
+- Deletion and sending now need an authenticated reply: anonymous data requests are refused on the phone, the outbox flushes only after a refresh confirms the pair, the leave intent survives a relaunch, and Supabase traffic bypasses the HTTP cache.
 
 ### Needs attention
-- Open items 17 to 19 track the live-call check, AC7 and AC9.
-- Verify AC7 once [34] is merged (insert a note while the pair has ended).
+- Open items 17 to 19 track the live-call check, the [34] side of AC7 and AC9.
 - Verify AC9 with notes or sounds created between 2A and 2B before leaving.
