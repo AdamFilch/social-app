@@ -216,6 +216,34 @@ deno test --allow-net --allow-env --allow-read --env-file=supabase/functions/tes
 
 If the first requests fail with 502 or 503, the functions server is still starting. Wait a few seconds and run the tests again.
 
+## Security design
+
+The app holds private calls, notes and recordings for two people, so the main rule is that nobody outside a pair can read anything.
+
+**Access control**
+
+- Every table has row-level security. At most, you can read your own rows and your current partner's, and access ends when the pair does.
+- The same rules cover stored files. A sound can only be uploaded into its owner's folder.
+- Sensitive changes, such as pairing, go through database functions that check the caller. Those functions fix their `search_path`, and signed-out users cannot run them.
+- Edge Functions take the user from the verified access token, never from the request body. A call you are not part of returns "not found".
+
+**Pairing codes**
+
+- Codes come from a cryptographic random source, work once and expire after an hour.
+- After five recorded attempts in ten minutes, further tries are refused.
+
+**Checks on every pull request**
+
+- Database tests sign in as a stranger and expect to see nothing. CI rejects a new table, policy or function that arrives without a stranger test.
+- gitleaks scans the full history for secrets, CodeQL scans the TypeScript, and the Supabase security advisors must report no warnings.
+- Applied migrations cannot be edited, and GitHub Actions are pinned to commit hashes.
+- Pull requests that touch migrations, sign-in, pairing or the pipeline itself are treated as high risk by the merge rules.
+
+**Known limits**
+
+- CodeQL does not cover the Swift code yet.
+- There is no written threat model yet.
+
 ## Local addresses
 
 | What | URL |
