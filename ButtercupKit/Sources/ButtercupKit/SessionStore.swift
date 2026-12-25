@@ -276,10 +276,9 @@ extension SessionStore {
             if endedPartner != nil { endedTint = previousTint }
             leftOnPurpose = false
             onPairEnded?()
-        } else if previousPartner == nil, partner != nil {
-            epoch += 1
         }
         if partner != nil {
+            if previousPartner == nil { epoch += 1 }
             endedPartner = nil
             endedTint = nil
             if !leaving { leftOnPurpose = false }
