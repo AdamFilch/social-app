@@ -189,7 +189,8 @@ The function's own check is then the only thing that protects it, so it comes be
 const secretKeys = Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!));
 
 Deno.serve((req) => {
-  if (!secretKeys.includes(req.headers.get("apikey"))) {
+  const key = req.headers.get("apikey");
+  if (!key || !secretKeys.includes(key)) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
   return Response.json({ purged: 0 });
@@ -244,7 +245,7 @@ The statement creates a missing secret and updates an existing one, so it is saf
 Nothing here was run on hosted. The statement in step 2 was run on the local stack with a dummy key; the rest comes from the docs.
 
 1. In **Settings > API Keys**, copy a secret key, creating one if the project has none.
-2. In the SQL Editor, run `show log_statement;`. The platform default is `ddl`; with `all`, even a successful run of the statement below writes the key to the database log, so change that first. Then paste the key over the placeholder and run:
+2. In the SQL Editor, run `show log_statement;`. The platform default is `ddl`. With `all`, even a successful run of the statement below writes the key to the database log: run `alter role postgres set log_statement = 'ddl';` as its own query, then `show log_statement;` again, and go on only when it shows `ddl` (a role setting applies to new sessions only). Then paste the key over the placeholder, run the statement, and delete the query's snippet afterwards, because the SQL Editor [saves queries automatically](https://github.com/supabase/supabase/blob/master/apps/studio/state/sql-editor/sql-editor-save-coordinator.tsx) unless manual save is on:
 
    ```sql
    with wanted(name, secret) as (values
@@ -256,6 +257,7 @@ Nothing here was run on hosted. The statement in step 2 was run on the local sta
    from wanted w left join vault.secrets s using (name);
    ```
 3. `supabase functions deploy purge-ended-pairs`, then `supabase db push`, then `supabase functions deploy start-call` straight away. The push makes `calls.pair_id` `not null` and only the new `start-call` sets it, so new calls fail between the last two commands.
+4. [Run the job by hand](#running-it-and-seeing-failures). `net._http_response` must show a new row with 200. The commands above can succeed and still leave the job broken, for example if the placeholder was not replaced.
 
 Hosted functions get `SUPABASE_SECRET_KEYS` [by default](https://supabase.com/docs/guides/functions/secrets), so no `supabase secrets set` is needed.
 
@@ -267,14 +269,20 @@ Postgres logs the statement behind an error, key and all (`log_min_error_stateme
 - If any statement that contains the key ever errors, [replace the key](#replacing-the-key).
 
 #### Replacing the key
-The function accepts every secret key in `SUPABASE_SECRET_KEYS`, so the new one can have any name. The [docs](https://supabase.com/docs/guides/getting-started/api-keys) describe it as a dictionary keyed by key name. Supabase's [rotation guide](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) creates the new key first and deletes the old one afterwards. The spike rehearsed these steps locally, running the function under Deno with dummy named keys, not on hosted. Do them in one sitting:
+The function accepts every secret key in `SUPABASE_SECRET_KEYS`, so the new one can have any name. The [docs](https://supabase.com/docs/guides/getting-started/api-keys) describe it as a dictionary keyed by key name. Supabase's [rotation guide](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) creates the new key first and deletes the old one afterwards. The spike rehearsed the Vault statement, the manual run and the old-key check locally, running the function under Deno with dummy named keys. The dashboard and deploy commands were not run. Do them in one sitting:
 
 1. In **Settings > API Keys**, create a new secret key.
-2. Run the Vault statement (step 2 above) with the new key.
-3. [Run the job by hand](#running-it-and-seeing-failures) and check that `net._http_response` shows 200. On a 401, check the key that was pasted, then run `supabase functions deploy purge-ended-pairs` and run the job again. Whether hosted needs that redeploy to see a new key was not checked.
-4. Only after the 200, delete the old key. Run the job by hand once more; it must still return 200.
+2. Run the Vault statement (step 2 above) with the new key, and delete the snippet afterwards.
+3. [Run the job by hand](#running-it-and-seeing-failures) and check that `net._http_response` shows a new row (a higher `id` than before) with 200. On a 401, check the key that was pasted, then run `supabase functions deploy purge-ended-pairs --use-api` and run the job again. Without `--use-api`, CLI 2.121.0 can report success and upload nothing when the source has not changed. Whether hosted needs a redeploy to see a new key, and whether this one is enough, was not checked. If it is still 401, run the Vault statement with the old key again and stop: do not delete the old key.
+4. Only after the 200, delete the old key. Run the job by hand once more; it must still add a row with 200. Then check that the old key is rejected. This must print `401`:
 
-Until the old key is deleted, the only scheduled run that can fail is one between steps 2 and 3, and only if step 3 would not return 200. If the old key has to be deleted at once because someone is using it, the job gets a 401 from then until step 3 returns 200. A run that gets a 401 still shows as `succeeded` in `cron.job_run_details`.
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://nxqcwchrigseounzkvvz.supabase.co/functions/v1/purge-ended-pairs -H 'apikey: <the old key>'
+   ```
+
+   If it prints `200`, the function still accepts the deleted key. Redeploy as in step 3 and check again.
+
+If the old key has to be deleted at once because someone is using it, the job gets a 401 from then until step 3 returns 200. A run that gets a 401 still shows as `succeeded` in `cron.job_run_details`.
 
 #### When a secret is missing
 With either secret missing or empty (for example right after `supabase db reset`), the job queues nothing. `cron.job_run_details` shows `succeeded` with `return_message` `0 rows`; a run that queued a request shows `1 row`.
