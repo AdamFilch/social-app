@@ -296,8 +296,10 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 | RLS `favourites select` | Adds `exists (select 1 from notes n where n.id = note_id)`, which goes through notes RLS |
 | RLS `sounds select / update / delete` | `pair_id = (select current_pair_id())` |
 | RLS `calls select` | `pair_id = (select current_pair_id())` |
-| Storage `notes` select | Own folder, or `exists (select 1 from public.notes n where n.image_path = name)` (row-based, so it follows the pair scope) |
-| Storage `sounds` select | Own folder, or `exists (select 1 from public.sounds s where s.audio_path = name)` |
+| Storage `notes` select | Today's own-or-partner folder rule, plus `not has_hidden_row(...)`. Tested text: [34] Data Model |
+| Storage `sounds` select | The same |
+| **new** `has_hidden_row(bucket, name)` | `stable security definer`. Whether the file's row belongs to a pair other than the caller's current one |
+| `notes.image_path` | New `check`: it must be `sender_id/id.heic`, as `sounds.audio_path` already is |
 | Storage `sounds` delete | Unchanged (own or partner's folder through `is_paired_with`), because the outbox deletes the row before the file |
 | `set_sound_position()` | `min(position)` over `where s.pair_id = new.pair_id` |
 | `reorder_sounds(ordered_ids)` | Locks and checks `where s.pair_id = public.current_pair_id()` |
@@ -462,14 +464,16 @@ Dropping `unique (user_a, user_b)` lets an old ended row (waiting to be purged) 
 | `ButtercupKit` has no test target, and the package is iOS-only with a LiveKit binary dependency | TBD — needs validation by running `xcodebuild test -scheme ButtercupKit -destination 'platform=iOS Simulator,name=iPhone 17'` in ticket 7. If it won't run, move `InviteCode` checks into a `#if DEBUG` assert self-check |
 | `DataScannerViewController` embedded at card size (not full screen), clipped to rounded corners, inside a view that rotates in 3D | The scanner is mounted only after the flip to the back finishes and unmounted before a flip to the front starts, so it never animates in 3D. Whether it reads well at card size is TBD — needs validation on two devices in ticket 11 |
 | The confirm sheet could present while the card is still flipping | It waits for the flip-back animation's completion and for `preview()` to return |
-| Storage policies with `exists` against `public.notes` / `public.sounds` might not apply the table RLS the way expected | **Spike in pgTAP**: query `storage.objects` as the partner, the stranger (3A) and the ex (2A after leaving) |
+| Storage policies with `exists` against `public.notes` / `public.sounds` might not apply the table RLS the way expected | **Answered by the [42] spike.** Table RLS does apply inside `exists`, but the draft (own folder, or `exists`) still failed: the ex kept reading their own uploads, a crafted `notes.image_path` re-opened an old file, and the partner could not remove a sound file after deleting its row. With the revised text in [34] Data Model (folder rule, `has_hidden_row`, and a `check` on `image_path`): partner yes, stranger no, ex no for files that have a row, ex after re-pair within 7 days yes. No pair-folder rule is needed |
+| A signed URL minted before leaving keeps working until it expires. Storage does not check RLS again, and the requester chooses the expiry | Accepted ([42] D3, user): the app creates no signed links, an ex could already have saved the files, and the 7-day purge removes them |
+| A file with no row (removal failed after the row was deleted, or uploaded and the row never inserted) is readable by its folder's owner and by their later partner, a new one included, and the purge never finds it | Open: [open-items.md](../open-items.md) row 44 |
 | `pg_net` reaching `functions serve` from the local DB container, and the Vault secret setup locally and hosted | TBD — needs validation by a local run (URL `http://host.docker.internal:54321/functions/v1/purge-ended-pairs` or the internal Kong host) |
 | `storage.remove` limit on paths per call | TBD — needs validation against the Storage API. Chunks of 100 until confirmed |
 | Realtime only delivers rows the user can read after commit, so the partner may not receive the `ended` call update from `leave_pair` | The leaver's app ends the call and leaves the LiveKit room first. The partner's `CallStore` already ends the call when the remote participant leaves |
 | Restore first shows the tabs for a moment, then the Pair screen, after the partner left | Accepted. The banner explains it |
 | A note or sound queued just before the pair ended is dropped | Accepted. The outbox removes its file. The send toast had already shown |
 | The preview shows the inviter's first name to anyone holding a valid code | Accepted by D7. Rate limited, and codes live 1 h |
-| The new partner in a later pair could delete old-pair sound files in your folder if they knew the UUID path (folder-based delete policy) | Low. They can't list or read them. Make the delete policy row-based if the outbox order ever changes |
+| The new partner in a later pair could delete old-pair sound files in your folder if they knew the UUID path (folder-based delete policy) | A file with a row is hidden by the read policy, so it cannot be deleted either (tested in [42]). Only a file with no row is exposed, see above |
 | App Store review: an app with account creation must offer account deletion and revoke the Sign in with Apple token (Guideline 5.1.1(v)) | Not in this design. See Open questions. It blocks public release, not this work |
 | Apple gives `fullName` only on the first authorisation | `NameView` stays as the fallback |
 
