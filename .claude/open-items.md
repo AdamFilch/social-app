@@ -6,7 +6,6 @@ Everything still open across the project: unanswered questions, spikes, TBDs and
 |---|---|---|---|---|
 | 2 | Expected users in 1 year, and the hosted Supabase plan | Question | [onboarding-pairing](architecture/onboarding-pairing.md) Open questions 3 | [33] Open Questions (scaling baseline) |
 | 5 | `pg_net` URL and Vault secret setup, locally and on hosted | TBD | onboarding-pairing Risks | [43] spike → [34] |
-| 6 | How many paths `storage.remove` accepts per call | TBD | onboarding-pairing Risks | [44] spike → [34], [32] |
 | 7 | Notes are cached in memory only, so they can't be viewed offline | Parked feature | onboarding-pairing D16 | — |
 | 8 | Universal Links + "get the app" web page | Parked until a domain exists | onboarding-pairing ticket 9 | Parked; noted in [39] |
 | 11 | Does VisionKit, embedded at card size, read a Pair-screen QR off another iPhone's screen reliably? | TBD (device check) | onboarding-pairing Risks | [45] spike → [40] (fallback `AVCaptureMetadataOutput`) |
