@@ -49,4 +49,4 @@ The working local URL and the exact steps to create the Vault secret locally and
 - [x] AC4: `supabase db reset && supabase test db` passes with the repo unchanged.
 
 ---
-*Status: COMPLETED — PR #PRNUM*
+*Status: COMPLETED — PR #78*
