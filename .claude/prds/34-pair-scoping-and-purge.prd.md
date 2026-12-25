@@ -5,7 +5,7 @@
 Today a new partner would see the old partner's notes, sounds and calls, because they are visible by sender and caller, not by pair. This ticket scopes notes, sounds and calls to the pair they were made in. When a pair ends, its content disappears for both people at once. If the same two pair again within 7 days it comes back. After 7 days a daily job deletes the rows and the storage files.
 
 ## Summary
-Adds `pair_id` to `notes`, `sounds` and `calls` (set by a shared trigger on `notes` and `sounds`, and by `start-call` on `calls`), and moves the select policies, storage read policies and two sound functions onto it. Adds the `purge-ended-pairs` Edge Function and its `pg_net` cron. Three questions must be answered before this is built; they are the spikes [42], [43] and [44].
+Adds `pair_id` to `notes`, `sounds` and `calls` (set by a shared trigger on `notes` and `sounds`, and by `start-call` on `calls`), and moves the select policies, storage read policies and two sound functions onto it. Adds the `purge-ended-pairs` Edge Function and its `pg_net` cron. The spikes [42], [43] and [44] answered the three questions it depended on.
 
 ## Users
 - **Primary**: two paired people, and the one who left, and their ex.
@@ -47,7 +47,7 @@ Adds `pair_id` to `notes`, `sounds` and `calls` (set by a shared trigger on `not
 | A1 | `set_pair_id()` source of truth | The **sender's** active pair, read from `sender_id` (not `auth.uid()`), overwriting any client value; raises `not_paired` when none | Seed inserts as superuser must work; a client can't attach a row to another pair | Claude — from the architecture |
 | A2 | Trigger order on `sounds` | `sounds_pair_id` fires before `sounds_set_position` (alphabetical: `p` before `s`) | `set_sound_position` reads `pair_id` | Claude — from the architecture |
 | A3 | Storage `sounds` delete policy | Unchanged (own or partner's folder via `is_paired_with`) | The outbox deletes the row before the file | Claude — from the architecture |
-| A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 until [44] gives the tested size | The architecture's stated default | Claude — straightforward |
+| A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 | [44]: a tenth of the documented limit of 1,000 paths per call. Check `error` and never send an empty list, see the [architecture Risks](../architecture/onboarding-pairing.md#risks) | Claude — from the [44] spike |
 | [43] | Cron authentication | A secret key on `apikey`, `verify_jwt = false`, and the function checks the key itself against every key in `SUPABASE_SECRET_KEYS`, with a plain comparison rather than a constant-time one: the key is long and random and the call goes over a network. See [Scheduled job](#scheduled-job-new) | The legacy `service_role` key is [being retired](https://supabase.com/docs/guides/getting-started/api-keys), and `verify_jwt` also lets the `anon` key through. Accepting every secret key, not only `default`, lets a replacement key have any name; each of those keys already has full `service_role` access | Claude — from the [43] spike |
 | [42] D3 | Signed URL minted while paired | Accepted: it keeps working after the pair ends. No extra work here | The app creates no signed links, an ex could already have saved the files, and the 7-day purge removes them | User |
 
@@ -378,7 +378,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 - **Closes known gaps**: none quoted yet.
 
 ## Open Questions
-- [ ] Blocked by [44] (`storage.remove` limit). Build starts once it is answered. [42] is answered: see [Storage read policies](#storage-read-policies). [43] is answered: see [Scheduled job](#scheduled-job-new).
+- [x] The spikes [42], [43] and [44] are all answered: see [Storage read policies](#storage-read-policies), [Scheduled job](#scheduled-job-new) and [A4](#decision-log).
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
