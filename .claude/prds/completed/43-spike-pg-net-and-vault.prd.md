@@ -1,6 +1,6 @@
 # [43]: Spike: pg_net and Vault for the purge cron
 
-**Source:** [architecture/onboarding-pairing.md](../architecture/onboarding-pairing.md) Risks. **Blocks:** [34]. **Open item:** Row 5 in [open-items.md](../open-items.md).
+**Source:** [architecture/onboarding-pairing.md](../../architecture/onboarding-pairing.md) Risks. **Blocks:** [34]. **Open item:** Row 5 in [open-items.md](../../open-items.md).
 
 A spike. It answers one question and changes no application code. It runs before the ticket it blocks so the answer is known before that ticket is built.
 

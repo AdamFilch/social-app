@@ -244,7 +244,7 @@ The statement creates a missing secret and updates an existing one, so it is saf
 #### Vault and deploy, hosted
 Nothing here was run on hosted. The statement in step 2 was run on the local stack with a dummy key; the rest comes from the docs.
 
-1. In **Settings > API Keys**, copy a secret key, creating one if the project has none.
+1. In **Settings > API Keys**, create a secret key used only by this job (for example `purge_ended_pairs`).
 2. In the SQL Editor, run `show log_statement;`. The platform default is `ddl`. With `all`, even a successful run of the statement below writes the key to the database log: run `alter role postgres set log_statement = 'ddl';` as its own query, then `show log_statement;` again, and go on only when it shows `ddl` (a role setting applies to new sessions only). Then paste the key over the placeholder, run the statement, and delete the query's snippet afterwards, because the SQL Editor [saves queries automatically](https://github.com/supabase/supabase/blob/master/apps/studio/state/sql-editor/sql-editor-save-coordinator.tsx) unless manual save is on:
 
    ```sql
@@ -266,30 +266,22 @@ Postgres logs the statement behind an error, key and all (`log_min_error_stateme
 
 - Do not call `vault.create_secret` on its own for a name that exists. It fails on the unique name and the key is logged. The statement above avoids this.
 - The statement above can still log the key if it errors: a misspelt keyword, function, table or column, a missing quote, bracket or comma, or anything else that makes it fail. Run it as written and change only the placeholder.
-- If any statement that contains the key ever errors, [replace the key](#replacing-the-key).
+- If any statement that contains the key ever errors, find what made it fail, then [replace the key](#replacing-the-key).
 
 #### Replacing the key
-The function accepts every secret key in `SUPABASE_SECRET_KEYS`, so the new one can have any name. The old key is the one being replaced. These steps were rehearsed locally under Deno with dummy keys; the dashboard and deploy commands were not run.
+This is Supabase's [rotation procedure](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) plus a check that the job still works. Only this job uses the key, so deleting it can stop nothing but the purge, and the next successful run catches up. The function accepts every secret key of the project, so the new key can have any unused name. The dashboard and deploy commands were not run.
 
-If someone is using the old key, do steps 1, 2 and 5 first, leaving out step 5's last job run, then steps 3 and 4. The purge can be stopped from step 5 until step 4 returns 200.
+**Do step 4 first** if someone is using the old key, or if the job does not exist yet (a statement failed during the hosted setup). If the job does not exist yet, then do steps 1 and 2 and continue with step 3 of the hosted setup.
 
 1. In **Settings > API Keys**, create a new secret key.
-2. Check the old key while it still exists. Copy it from **Settings > API Keys**. In a terminal, run this on its own, then paste the key and press Return (nothing is shown):
+2. Run the Vault statement (step 2 of the hosted setup above) with the new key, and delete the snippet afterwards.
+3. [Run the job by hand](#running-it-and-seeing-failures) and check that `net._http_response` shows a new row (a higher `id` than before) with 200. On anything else, check the key that was pasted, run `supabase functions deploy purge-ended-pairs --use-api`, and run the job again. Without `--use-api`, CLI 2.121.0 can report success and upload nothing when the source has not changed. If there is still no 200:
+   - The old key still exists and has not leaked: put it back with the Vault statement and stop.
+   - Otherwise: continue. The purge stays stopped until the job returns 200.
+4. Delete the old key and check that it is gone from the list. This cannot be undone.
+5. Run `supabase functions deploy purge-ended-pairs --use-api`, run the job by hand once more and check for a new row with 200.
 
-   ```bash
-   read -rs OLD_KEY
-   ```
-
-   Then run this in the same terminal. It must print `200`; anything else means the check is not working yet, so paste the key again. It starts a purge, which is safe to repeat.
-
-   ```bash
-   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://nxqcwchrigseounzkvvz.supabase.co/functions/v1/purge-ended-pairs -H "apikey: $OLD_KEY"
-   ```
-3. Run the Vault statement (step 2 of the hosted setup above) with the new key, and delete the snippet afterwards.
-4. [Run the job by hand](#running-it-and-seeing-failures) and check that `net._http_response` shows a new row (a higher `id` than before) with 200. On a 401, check the key that was pasted, then run `supabase functions deploy purge-ended-pairs --use-api` and run the job again. Without `--use-api`, CLI 2.121.0 can report success and upload nothing when the source has not changed. Whether hosted needs a redeploy to see a new key, and whether this one is enough, was not checked. If it is still 401:
-   - Old key not yet deleted: run the Vault statement with the old key again and stop. Do not delete the old key.
-   - Old key already deleted: the purge stays stopped until a new key is accepted.
-5. Delete the old key; this [cannot be undone](https://supabase.com/docs/guides/security/rotate-leaked-api-keys). Run the `curl` command from step 2 again. It must print `401`. If it prints `200`, run the deploy command from step 4 and try again. If it still prints `200`, the deleted key can still start a purge: record that in [open item 5](../open-items.md). Then run `unset OLD_KEY`, run the job by hand once more and check for a new row with 200.
+Whether a deployed function stops accepting a deleted key at once, or only after step 5's deploy, is checked once in [open item 5](../open-items.md). Until then, the most a deleted key can do is start a purge, which removes only pairs already past their 7 days.
 
 #### When a secret is missing
 With either secret missing or empty (for example right after `supabase db reset`), the job queues nothing. `cron.job_run_details` shows `succeeded` with `return_message` `0 rows`; a run that queued a request shows `1 row`.
