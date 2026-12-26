@@ -92,7 +92,7 @@ Run the loop in this order and stop at the first failure:
 
 What to add with a change:
 
-- A new table, policy or RPC gets pgTAP cases next to the existing ones in `supabase/tests/database/`. Cover the paired user, the partner and `stranger@example.com` (who must be denied). Enforced by `scripts/checks/policy-needs-stranger-test.sh`.
+- A new table, policy or RPC gets pgTAP cases next to the existing ones in `supabase/tests/database/`. Cover the paired user, the partner and `stranger@example.com` (who must be denied). `stranger_reads.test.sql` checks what the stranger can read in every public table and fails for a table with no rows, so add a fixture there or in the seed. Nothing enforces stranger cases for writes and RPCs: write them yourself.
 - A new or changed Edge Function gets cases in `supabase/functions/tests/`. Use the `signIn`, `call` and `reset` helpers in `calls.test.ts`. Enforced by `scripts/checks/function-needs-test.sh`.
 - New fixture data goes in `supabase/seed.sql` with fixed UUIDs, so tests can refer to it.
 
@@ -111,7 +111,7 @@ Local setup: `brew install swiftlint swiftformat` (CI pins SwiftLint 0.65.1 and 
 | Lint | `swiftlint lint --strict --baseline .swiftlint-baseline.json` |
 | Format | `swiftformat .` (CI runs `swiftformat --lint .`) |
 | Shrink the baseline after fixing violations | `swiftlint lint --write-baseline .swiftlint-baseline.json` |
-| Convention checks | `scripts/checks/<name>.sh origin/main` for `migrations-immutable`, `policy-needs-stranger-test`, `config-environments`, `function-needs-test`, `no-new-suppressions` |
+| Convention checks | `scripts/checks/<name>.sh origin/main` for `migrations-immutable`, `config-environments`, `function-needs-test`, `no-new-suppressions` |
 
 `.github/CODEOWNERS` lists the guardrail files (CI, lint configs, `.gitleaks.toml`, `scripts/checks/`, `.claude/hooks/`) for visibility.
 
@@ -144,7 +144,7 @@ Tools: `brew install swiftlint swiftformat deno jq`.
 | `secrets` | always | gitleaks over the full history of the PR, with `.gitleaks.toml` |
 | `codeql` | always | CodeQL `javascript-typescript`; results in the repo's Security tab. It does not fail on alerts |
 | `swift` | when Swift, Xcode project, xcconfig, Info.plist, `ButtercupKit/**` or `ci.yml` changed | macOS: app build with warnings as errors, then the `ButtercupKit` tests |
-| `conventions` | always | The five convention scripts and the suppression check in `scripts/checks/` |
+| `conventions` | always | The convention scripts, the suppression check and the hooks selftest in `scripts/checks/` |
 | `swift-lint` | always | SwiftLint (Docker image) against the baseline, then `swiftformat --lint` |
 | `logic-tests` | always | Fails if `ButtercupKit/Sources/**` changed without a change under `ButtercupKit/Tests/**` |
 | `gate` | always | Fails if any job above failed or was cancelled; a skipped job counts as a pass. Also fails if the commit has a `verifier` status that isn't `success` |
