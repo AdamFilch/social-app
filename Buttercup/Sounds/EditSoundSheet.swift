@@ -89,8 +89,9 @@ struct EditSoundSheet: View {
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(changed)
         .accessibilityAction(.escape, cancel)
-        .task {
-            guard let url = try? await store.file(for: sound) else { return }
+        .sensoryFeedback(.error, trigger: player.failures)
+        .task(id: player.playingID) {
+            guard levels.isEmpty, let url = try? await store.file(for: sound) else { return }
             levels = await Task.detached { waveformLevels(of: url) }.value
         }
         .onDisappear { player.stop() }
@@ -148,7 +149,13 @@ struct EditSoundSheet: View {
                     Label(playing ? "Stop" : "Play trimmed", systemImage: playing ? "stop.fill" : "play.fill")
                 }
                 .buttonStyle(PillButtonStyle(kind: .secondary, size: .small))
-                if playing {
+                if player.loadingID != nil {
+                    ProgressView()
+                } else if player.failedID != nil {
+                    Text("Couldn't load. Try again")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color("Danger"))
+                } else if playing {
                     Text("Playing the trimmed part")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color("TextSecondary"))
