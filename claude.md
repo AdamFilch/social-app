@@ -122,7 +122,7 @@ Local setup: `brew install swiftlint swiftformat` (CI pins SwiftLint 0.65.1 and 
 | Hook | What it does |
 | --- | --- |
 | `post-edit-lint.sh` (PostToolUse) | Marks the session as edited, then formats and lints the edited `*.swift` (SwiftFormat, SwiftLint against the baseline) and lints `supabase/functions/**/*.ts` (`deno lint`); violations come back to Claude |
-| `stop-gate.sh` (Stop and SubagentStop) | Runs only when the working tree is dirty or a file was edited this turn. Then runs SwiftLint and SwiftFormat on changed Swift files, `scripts/checks/*.sh origin/main` against a snapshot of the working tree (uncommitted and untracked files included), `supabase test db` when `supabase/` changed and the stack is up, and `deno check` and `deno lint` when functions changed. Red blocks the stop, 3 times in a row per session, then it is allowed with a message to report the failures; a green stop resets the count |
+| `stop-gate.sh` (Stop and SubagentStop) | Runs only when the working tree is dirty or a file was edited this turn. Then runs SwiftLint and SwiftFormat on changed Swift files, `scripts/checks/*.sh origin/main` (not the `*-selftest.sh` ones) against a snapshot of the working tree (uncommitted and untracked files included), `supabase test db` when `supabase/` changed and the stack is up, and `deno check` and `deno lint` when functions changed. Red blocks the stop, 3 times in a row per session, then it is allowed with a message to report the failures; a green stop resets the count |
 | `guard-guardrails.sh` (PreToolUse on edits) | Asks Adam before Claude edits a guardrail file (the `.github/CODEOWNERS` list plus `.claude/settings.local.json`) |
 | `guard-migrations.sh` (PreToolUse on edits) | Blocks editing a migration already on `origin/main` |
 
@@ -159,24 +159,34 @@ The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow
 
 ## Auto-merge
 
-`.github/workflows/automerge.yml` runs `.github/automerge.sh` when a commit status is posted, when CI finishes, and when a PR is marked ready or loses a label. It merges the PR with a merge commit (`GITHUB_TOKEN`) only when all of these hold on its head SHA:
+`.github/workflows/automerge.yml` runs when a commit status is posted, when CI finishes, when `main` moves, when a PR is opened, pushed to, marked ready or draft, or relabelled, and by hand (`gh workflow run automerge.yml`). Every run covers all open PRs, one at a time:
+
+1. `.github/classify-pr.sh <pr>` checks every condition below and prints JSON: the labels, what is missing and who acts. It changes nothing, and an API error fails it, so nothing merges.
+2. `.github/automerge.sh` syncs the labels, keeps one "Merge status" comment up to date on the PR, and merges when nothing is missing. After a merge it classifies the rest again.
+
+It merges a PR with a merge commit (`GITHUB_TOKEN`) only when all of these hold on its head SHA:
 
 1. The PR is open, not a draft, not from a fork, and not labelled `hold`.
 2. The latest `gate` check run is `success`.
 3. The `verifier` and `code-review` statuses are both `success`.
 4. A comment by the owner or a collaborator contains `<!-- verifier-report sha=<head sha> -->`, and its grid has no ❌ or ⚠️ row.
 5. No changed file, renamed-from paths included, matches a glob in `.github/high-risk-paths.txt` (`*` crosses folders).
-6. The branch isn't behind `main`.
+6. The branch isn't behind `main` and has no conflicts.
 
 A PR whose changed files, renamed-from paths included, are all under `.claude/` or the top-level `assets/` doesn't need the agents: a missing status passes condition 3 and condition 4 is skipped. A `failure` or `pending` status still blocks it, and so do the high-risk paths (`.claude/hooks/`, `.claude/settings.json`). Such a PR merges as soon as `gate` is green, so open it as a draft or label it `hold` if someone should read it first.
 
-Otherwise it writes `not merging #N: <reason>` to the run summary and exits 0. Statuses are tied to the SHA, so any new push, "Update branch" included, needs fresh verifier and code-review runs. A PR whose ⚠️ rows Adam approved in `verifier-signoff` still has them in its comment, so it waits for a hand merge. Label a PR `hold` to keep it open. Branch protection still requires only `gate`, so Adam can always merge by hand. Dry-run the decision with `DRY_RUN=1 .github/automerge.sh <pr>`.
+Otherwise it also writes `not merging #N: <reasons>` to the run summary. Statuses are tied to the SHA, so any new push, "Update branch" included, needs fresh verifier and code-review runs. A PR whose ⚠️ rows Adam approved in `verifier-signoff` still has them in its comment, so it waits for a hand merge. Label a PR `hold` to keep it open. Branch protection still requires only `gate`, so Adam can always merge by hand. Dry-run the decision with `DRY_RUN=1 .github/automerge.sh <pr>`.
 
-`.github/workflows/pr-labels.yml` keeps two labels in sync:
+The classifier owns these labels; don't set them by hand. Several can show at once, and each goes away when its cause does:
 
-| Label | Added when | Removed when |
-| --- | --- | --- |
-| `high risk` | A push touches a path in `high-risk-paths.txt` (matched by `.github/high-risk-files.sh`, which `automerge.sh` also uses). Adam merges these by hand | A push leaves no high-risk path |
-| `needs human` | The verifier posts `pending` "needs sign-off" (⚠️ rows only) | The verifier posts `success` or `failure`, a new push arrives, or Adam approves `verifier-signoff` |
+| Label | Means |
+| --- | --- |
+| `needs verifier` | No verifier result or report on the head commit: run the `verifier` agent |
+| `needs code-reviewer` | No code-review result on the head commit: run the `code-reviewer` agent |
+| `needs developer` | CI failed, the verifier found ❌, the review says "needs fixes", or the branch is behind or in conflict |
+| `needs human` | Adam must act: verifier ⚠️ rows (also after `verifier-signoff`, because the merge is by hand), a "blocked" review, a high-risk path, a draft or `hold` |
+| `high risk` | Touches a path in `high-risk-paths.txt` (matched by `.github/high-risk-files.sh`). Adam merges these by hand |
 
-The `status` and `workflow_run` triggers run the copy on `main`, so a workflow change only takes effect once merged. A `GITHUB_TOKEN` merge doesn't start `ci.yml` on `main`; the up-to-date rule means the PR's own `gate` already ran against `main`'s head.
+`scripts/checks/classify-pr-selftest.sh` runs both scripts against a stub `gh`, one case per condition, in the `conventions` job. Add a case when you add a condition.
+
+Every trigger runs the scripts from `main`, so a change to them only takes effect once merged. A `GITHUB_TOKEN` merge doesn't start `ci.yml` on `main`; the up-to-date rule means the PR's own `gate` already ran against `main`'s head.
