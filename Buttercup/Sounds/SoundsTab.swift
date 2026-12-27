@@ -14,7 +14,8 @@ struct SoundsTab: View {
     @State private var editing: SoundRecord?
     @State private var dragging: UUID?
     @State private var dragLive = false
-    @State private var dragProviders = 0
+    @State private var providerCount = 0
+    @State private var liveProviders: Set<Int> = []
     @State private var player = SoundPlayer()
     @State private var refresh = 0
 
@@ -68,7 +69,7 @@ struct SoundsTab: View {
         .onChange(of: recordOpen) { _, open in if open { player.stop() } }
         .onChange(of: editing) { _, sound in if sound != nil { player.stop() } }
         .onChange(of: calls.phase) { _, phase in if phase == .incoming { editing = nil } }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { refresh += 1 } }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { refresh += 1 } else { dragLive = false } }
     }
 
     private func tile(_ sound: SoundRecord) -> some View {
@@ -93,11 +94,14 @@ struct SoundsTab: View {
         }
         .onDrag {
             player.stop()
+            if !dragLive, let rows = store.all { sounds = rows }
             dragLive = false
             dragging = sound.id
             let provider = DragProvider(object: sound.id.uuidString as NSString)
-            dragProviders += 1
-            provider.onEnd = endDrag
+            providerCount += 1
+            let id = providerCount
+            liveProviders.insert(id)
+            provider.onEnd = { endDrag(id) }
             return provider
         } preview: {
             SoundTile(sound: sound, progress: nil) {}
@@ -124,11 +128,9 @@ struct SoundsTab: View {
         store.reorder(ids)
     }
 
-    private func endDrag() {
-        dragProviders -= 1
-        guard dragProviders == 0, dragging != nil else { return }
-        dragging = nil
-        dragLive = false
+    private func endDrag(_ provider: Int) {
+        liveProviders.remove(provider)
+        guard !dragLive, !liveProviders.contains(where: { $0 > provider }) else { return }
         if let rows = store.all { withAnimation(.easeOut(duration: 0.2)) { sounds = rows } }
     }
 
