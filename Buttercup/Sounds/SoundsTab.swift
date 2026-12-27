@@ -7,6 +7,7 @@ struct SoundsTab: View {
     @Environment(CallStore.self) private var calls
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let soundsChanged: Int
     @Binding var recordOpen: Bool
     @Binding var deleting: SoundRecord?
@@ -18,6 +19,9 @@ struct SoundsTab: View {
     @State private var liveProviders: Set<Int> = []
     @State private var player = SoundPlayer()
     @State private var refresh = 0
+
+    private var move: Animation? { reduceMotion ? nil : .easeOut(duration: 0.2) }
+    private var fade: AnyTransition { reduceMotion ? .opacity.animation(.easeOut(duration: 0.2)) : .opacity }
 
     var body: some View {
         ScrollView {
@@ -34,7 +38,16 @@ struct SoundsTab: View {
                         .onDrop(of: [.text], delegate: tileDrop(target: nil))
                     ForEach(sounds ?? []) { sound in
                         tile(sound)
-                            .transition(.opacity)
+                            .keyframeAnimator(
+                                initialValue: 1.0,
+                                trigger: reduceMotion ? sounds?.firstIndex { $0.id == sound.id } : nil
+                            ) { tile, opacity in
+                                tile.opacity(opacity)
+                            } keyframes: { _ in
+                                MoveKeyframe(0)
+                                LinearKeyframe(1, duration: 0.2)
+                            }
+                            .transition(fade)
                     }
                 }
                 .padding(.trailing, 3)
@@ -51,7 +64,7 @@ struct SoundsTab: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
-                    .transition(.opacity)
+                    .transition(fade)
                 }
             }
             .padding(.horizontal, 20)
@@ -116,6 +129,7 @@ struct SoundsTab: View {
             reorders: reorders,
             sounds: $sounds,
             dragging: dragging,
+            animation: move,
             begin: { dragLive = true },
             commit: commit
         )
@@ -131,7 +145,7 @@ struct SoundsTab: View {
     private func endDrag(_ provider: Int) {
         liveProviders.remove(provider)
         guard !dragLive, !liveProviders.contains(where: { $0 > provider }) else { return }
-        if let rows = store.all { withAnimation(.easeOut(duration: 0.2)) { sounds = rows } }
+        if let rows = store.all { withAnimation(move) { sounds = rows } }
     }
 
     private func commit() {
@@ -156,7 +170,7 @@ struct SoundsTab: View {
         if let id = player.playingID ?? player.loadingID, !rows.contains(where: { $0.id == id }) { player.stop() }
         if let editing, !rows.contains(where: { $0.id == editing.id }) { self.editing = nil }
         if let deleting, !rows.contains(where: { $0.id == deleting.id }) { self.deleting = nil }
-        withAnimation(.easeOut(duration: 0.2)) { sounds = rows }
+        withAnimation(move) { sounds = rows }
     }
 }
 
@@ -165,6 +179,7 @@ private struct TileDrop: DropDelegate {
     let reorders: Bool
     @Binding var sounds: [SoundRecord]?
     let dragging: UUID?
+    let animation: Animation?
     let begin: () -> Void
     let commit: () -> Void
 
@@ -175,7 +190,7 @@ private struct TileDrop: DropDelegate {
         let destination = target.flatMap { id in list.firstIndex { $0.id == id } } ?? 0
         guard from != destination else { return }
         list.move(fromOffsets: [from], toOffset: destination > from ? destination + 1 : destination)
-        withAnimation(.easeOut(duration: 0.2)) { sounds = list }
+        withAnimation(animation) { sounds = list }
     }
 
     func dropUpdated(info _: DropInfo) -> DropProposal? {
