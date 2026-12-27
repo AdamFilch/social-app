@@ -6,6 +6,7 @@ struct EditSoundSheet: View {
     let sound: SoundRecord
     @Environment(SoundsStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var title: String
     @State private var emoji: String?
     @State private var start: Int
@@ -37,14 +38,14 @@ struct EditSoundSheet: View {
     var body: some View {
         ZStack {
             VStack(spacing: 0) {
-                header
+                header.dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         group("Name") {
                             NameField(title: $title, focused: $fieldFocused) { if canSave { save() } }
                         }
                         group("Emoji") {
-                            HStack(spacing: 12) {
+                            (rowLayout(spacing: 12)) {
                                 EmojiWell(emoji: $emoji)
                                 if emoji != nil {
                                     Button("Remove") { emoji = nil }
@@ -72,7 +73,7 @@ struct EditSoundSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($confirmFocused)
-                    HStack(spacing: 12) {
+                    buttonLayout {
                         Button { confirming = false } label: { Text("Keep editing").frame(maxWidth: .infinity) }
                         Button { dismiss() } label: {
                             Text("Discard").foregroundStyle(Color("Danger")).frame(maxWidth: .infinity)
@@ -80,6 +81,7 @@ struct EditSoundSheet: View {
                     }
                     .buttonStyle(PillButtonStyle(kind: .secondary))
                 }
+                .modifier(ScrollsWhenTall())
                 .task { confirmFocused = true }
             }
         }
@@ -95,6 +97,16 @@ struct EditSoundSheet: View {
             levels = await Task.detached { waveformLevels(of: url) }.value
         }
         .onDisappear { player.stop() }
+    }
+
+    private var buttonLayout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+    }
+
+    private func rowLayout(spacing: CGFloat) -> AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+            : AnyLayout(HStackLayout(spacing: spacing))
     }
 
     private var header: some View {
@@ -142,13 +154,14 @@ struct EditSoundSheet: View {
             }
             .onChange(of: start) { player.stop() }
             .onChange(of: end) { player.stop() }
-            HStack(spacing: 10) {
+            (rowLayout(spacing: 10)) {
                 Button {
                     if playing { player.stop() } else { player.tap(trimmed, store: store) }
                 } label: {
                     Label(playing ? "Stop" : "Play trimmed", systemImage: playing ? "stop.fill" : "play.fill")
                 }
                 .buttonStyle(PillButtonStyle(kind: .secondary, size: .small))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                 if player.loadingID != nil {
                     ProgressView()
                 } else if player.failedID != nil {

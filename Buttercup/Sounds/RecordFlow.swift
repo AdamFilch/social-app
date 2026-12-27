@@ -332,7 +332,7 @@ struct NameField: View {
     }
 }
 
-private struct ScrollsWhenTall: ViewModifier {
+struct ScrollsWhenTall: ViewModifier {
     @State private var height: CGFloat?
 
     func body(content: Content) -> some View {

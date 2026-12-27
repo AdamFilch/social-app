@@ -215,11 +215,16 @@ private final class DragProvider: NSItemProvider {
 }
 
 struct DeleteSoundCard: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let sound: SoundRecord
     let close: () -> Void
     @Environment(SoundsStore.self) private var store
     @Environment(SessionStore.self) private var session
     @AccessibilityFocusState private var titleFocused: Bool
+
+    private var buttonLayout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -233,7 +238,7 @@ struct DeleteSoundCard: View {
                 .font(.body)
                 .foregroundStyle(Color("TextPrimary"))
                 .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 12) {
+            buttonLayout {
                 Button(action: close) { Text("Keep it").frame(maxWidth: .infinity) }
                 Button {
                     store.delete(sound)
@@ -246,6 +251,7 @@ struct DeleteSoundCard: View {
             }
             .buttonStyle(PillButtonStyle(kind: .secondary))
         }
+        .modifier(ScrollsWhenTall())
         .task { titleFocused = true }
     }
 }
