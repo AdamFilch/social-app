@@ -73,7 +73,7 @@ struct EditSoundSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($confirmFocused)
-                    buttonLayout {
+                    (rowLayout(spacing: 12)) {
                         Button { confirming = false } label: { Text("Keep editing").frame(maxWidth: .infinity) }
                         Button { dismiss() } label: {
                             Text("Discard").foregroundStyle(Color("Danger")).frame(maxWidth: .infinity)
@@ -97,10 +97,6 @@ struct EditSoundSheet: View {
             levels = await Task.detached { waveformLevels(of: url) }.value
         }
         .onDisappear { player.stop() }
-    }
-
-    private var buttonLayout: AnyLayout {
-        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
     }
 
     private func rowLayout(spacing: CGFloat) -> AnyLayout {
