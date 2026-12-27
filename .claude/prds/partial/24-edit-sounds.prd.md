@@ -104,7 +104,7 @@ partner reorders while you drag ─► your drop wins ─► server order shown
 | AC3 | ✅ done | Verifier read the player position: Play trimmed and the tile both started at 0.400 s and stopped at 0.91–0.97 s, inside the kept part |
 | AC4 | ✅ done | Save disabled on open; Cancel with changes showed "Discard changes?" |
 | AC5 | ✅ done | Simulator as adam: the confirm deleted the partner's "Boop"; row and storage object both gone |
-| AC6 | ⚠️ unverified | Simulator: a drag shows an empty dashed slot, a drop on "+ Record" lands after it, the partner's grid updates without a reload, and the Move earlier / later actions work when invoked through lldb (verifier). VoiceOver itself and the menu-to-drag handover on a device were not checked |
+| AC6 | ⚠️ unverified | Simulator: a drag shows an empty dashed slot, a drop on "+ Record" lands after it, the partner's grid updates without a reload, an abandoned drag (status bar, home screen) restores the order also after the context menu was opened, and the Move earlier / later actions work when invoked through lldb (verifier). VoiceOver itself and the menu-to-drag handover on a device were not checked |
 | AC7 | ✅ done | Two `reorder_sounds` calls (adam, then partner) left positions {1,2,3,4,5,6}, 6 distinct |
 | AC8 | ✅ done | With the stack stopped: save, trim of that unsent sound, emoji removal, delete and reorder showed at once; after `supabase start` and a foreground all reached the server |
 | AC9 | ✅ done | States 3, 7 and 8 matched in light and dark (verifier); state 4's slot is now an empty dashed frame in both. The build check passes in CI (Xcode 26); on Xcode 27 it needs warnings not treated as errors (open item 29, from `main`) |
