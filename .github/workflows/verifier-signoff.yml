@@ -1,24 +1,23 @@
 name: Verifier sign-off
-run-name: Verifier sign-off for PR #${{ inputs.pr }}
+run-name: "Verifier sign-off for PR #${{ github.event.issue.number }}"
 
 on:
-  workflow_dispatch:
-    inputs:
-      sha:
-        description: Verified commit SHA
-        required: true
-      pr:
-        description: Pull request number
-        required: true
+  issue_comment:
+    types: [edited]
 
 permissions:
   contents: read
 
 jobs:
   signoff:
+    if: >-
+      github.event.issue.pull_request
+      && github.event.sender.login == github.repository_owner
+      && github.event.comment.user.login == 'github-actions[bot]'
+      && startsWith(github.event.comment.body, '<!-- pr-status -->')
+      && contains(github.event.comment.body, '- [x] <!-- signoff sha=')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: verifier-signoff
     permissions:
       statuses: write
       actions: write
@@ -26,9 +25,15 @@ jobs:
       - name: Mark the verifier warnings approved, re-run gate and refresh the PR's labels
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ inputs.sha }}
+          BODY: ${{ github.event.comment.body }}
         run: |
+          SHA=$(sed -nE 's/^- \[x\] <!-- signoff sha=([0-9a-f]{40}) -->.*/\1/p' <<<"$BODY")
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" --jq '.statuses[] | select(.context == "verifier") | .state')
+          if [ "$state" != pending ]; then
+            echo "::error::The verifier status on $SHA is '$state', not pending, so there is nothing to approve"
+            exit 1
+          fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context=verifier \
             -f description="Warnings approved" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

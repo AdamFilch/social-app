@@ -151,7 +151,7 @@ Tools: `brew install swiftlint swiftformat deno jq`.
 
 `main` is protected: `gate` is the only required check, the branch must be up to date, and `enforce_admins` is on, so nothing is pushed to `main` directly, not even by Adam or an agent using his credentials. Every change, PRD bookkeeping included, goes through a PR with a green `gate`. Renaming the `gate` job blocks every merge until branch protection is updated to match.
 
-The `verifier` status only exists on PRs where the verifier agent was run, so docs PRs never need it. When the verifier finds ❌ it posts `failure`. When it finds only ⚠️ (checks that need a person), it posts `pending` and starts `.github/workflows/verifier-signoff.yml`, which waits on the `verifier-signoff` environment: Adam approves or rejects it under the PR's checks. Approve sets `verifier` to `success` and re-runs `gate`; Reject leaves it `pending`, so `gate` stays red.
+The `verifier` status only exists on PRs where the verifier agent was run, so docs PRs never need it. When the verifier finds ❌ it posts `failure`. When it finds only ⚠️ (checks that need a person), it posts `pending`, and the PR's "Merge status" comment gains an "Approve the verifier warnings" checkbox. When Adam ticks it, `.github/workflows/verifier-signoff.yml` sets `verifier` to `success` on the commit the box was made for and re-runs `gate`. To reject, leave the box alone: `verifier` stays `pending`, so `gate` stays red. Only the repo owner's tick counts, and agents must never tick it.
 
 The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow; bump them there when you upgrade locally. Actions are pinned to commit SHAs with the tag in a trailing comment, and `.github/dependabot.yml` proposes updates weekly.
 
@@ -175,7 +175,7 @@ It merges a PR with a merge commit (`GITHUB_TOKEN`) only when all of these hold 
 
 A PR whose changed files, renamed-from paths included, are all under `.claude/` or the top-level `assets/` doesn't need the agents: a missing status passes condition 3 and condition 4 is skipped. A `failure` or `pending` status still blocks it, and so do the high-risk paths (`.claude/hooks/`, `.claude/settings.json`). Such a PR merges as soon as `gate` is green, so open it as a draft or label it `hold` if someone should read it first.
 
-Otherwise it also writes `not merging #N: <reasons>` to the run summary. Statuses are tied to the SHA, so any new push, "Update branch" included, needs fresh verifier and code-review runs. A PR whose ⚠️ rows Adam approved in `verifier-signoff` still has them in its comment, so it waits for a hand merge. Label a PR `hold` to keep it open. Branch protection still requires only `gate`, so Adam can always merge by hand. Dry-run the decision with `DRY_RUN=1 .github/automerge.sh <pr>`.
+Otherwise it also writes `not merging #N: <reasons>` to the run summary. Statuses are tied to the SHA, so any new push, "Update branch" included, needs fresh verifier and code-review runs. A PR whose ⚠️ rows Adam approved with the checkbox still has them in its comment, so it waits for a hand merge. Label a PR `hold` to keep it open. Branch protection still requires only `gate`, so Adam can always merge by hand. Dry-run the decision with `DRY_RUN=1 .github/automerge.sh <pr>`.
 
 The classifier owns these labels; don't set them by hand. Several can show at once, and each goes away when its cause does:
 
@@ -184,7 +184,7 @@ The classifier owns these labels; don't set them by hand. Several can show at on
 | `needs verifier` | No verifier result or report on the head commit: run the `verifier` agent |
 | `needs code-reviewer` | No code-review result on the head commit: run the `code-reviewer` agent |
 | `needs developer` | CI failed, the verifier found ❌, the review says "needs fixes", or the branch is behind or in conflict |
-| `needs human` | Adam must act: verifier ⚠️ rows (also after `verifier-signoff`, because the merge is by hand), a "blocked" review, a high-risk path, a draft or `hold` |
+| `needs human` | Adam must act: verifier ⚠️ rows (also after he approves them, because the merge is by hand), a "blocked" review, a high-risk path, a draft or `hold` |
 | `high risk` | Touches a path in `high-risk-paths.txt` (matched by `.github/high-risk-files.sh`). Adam merges these by hand |
 
 `scripts/checks/classify-pr-selftest.sh` runs both scripts against a stub `gh`, one case per condition, in the `conventions` job. Add a case when you add a condition.
