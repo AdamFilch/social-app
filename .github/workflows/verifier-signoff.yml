@@ -23,7 +23,7 @@ jobs:
       actions: write
       pull-requests: read
     steps:
-      - name: Mark the verifier warnings approved, re-run gate and refresh the PR's labels
+      - name: Mark the verifier warnings approved and re-run gate
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.issue.number }}
@@ -31,11 +31,14 @@ jobs:
         run: |
           SHA=$(sed -nE 's/^- \[x\] <!-- signoff sha=([0-9a-f]{40}) -->.*/\1/p' <<<"$BODY")
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
-          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
-          if [ "$head" != "$SHA" ]; then
-            echo "::error::The box was ticked for $SHA, but the PR is now at $head"
-            exit 1
-          fi
+          require_head() {
+            head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+            if [ "$head" != "$SHA" ]; then
+              echo "::error::The box was ticked for $SHA, but the PR is now at $head"
+              exit 1
+            fi
+          }
+          require_head
           state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" --jq '.statuses[] | select(.context == "verifier") | .state')
           if [ "$state" != pending ] && [ "$state" != success ]; then
             echo "::error::The verifier status on $SHA is '$state', so there is nothing to approve"
@@ -49,6 +52,11 @@ jobs:
           until [ "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json status --jq .status)" = completed ]; do sleep 10; done
           job=$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json jobs --jq '.jobs[] | select(.name == "gate") | .databaseId')
           attempt=$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json attempt --jq .attempt)
+          require_head
           gh run rerun -R "$GITHUB_REPOSITORY" --job "$job"
-          until [ "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json attempt,status --jq '"\(.attempt) \(.status)"')" = "$((attempt + 1)) completed" ]; do sleep 5; done
-          gh workflow run automerge.yml -R "$GITHUB_REPOSITORY"
+          until [ "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json attempt,status --jq ".attempt > $attempt and .status == \"completed\"")" = true ]; do sleep 5; done
+      - name: Refresh the PR's labels and Merge status comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run automerge.yml -R "$GITHUB_REPOSITORY"
