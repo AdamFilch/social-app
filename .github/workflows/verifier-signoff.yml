@@ -17,33 +17,38 @@ jobs:
       && startsWith(github.event.comment.body, '<!-- pr-status -->')
       && contains(github.event.comment.body, '- [x] <!-- signoff sha=')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     permissions:
       statuses: write
       actions: write
+      pull-requests: read
     steps:
       - name: Mark the verifier warnings approved, re-run gate and refresh the PR's labels
         env:
           GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
           BODY: ${{ github.event.comment.body }}
         run: |
           SHA=$(sed -nE 's/^- \[x\] <!-- signoff sha=([0-9a-f]{40}) -->.*/\1/p' <<<"$BODY")
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)
+          if [ "$head" != "$SHA" ]; then
+            echo "::error::The box was ticked for $SHA, but the PR is now at $head"
+            exit 1
+          fi
           state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" --jq '.statuses[] | select(.context == "verifier") | .state')
-          if [ "$state" != pending ]; then
-            echo "::error::The verifier status on $SHA is '$state', not pending, so there is nothing to approve"
+          if [ "$state" != pending ] && [ "$state" != success ]; then
+            echo "::error::The verifier status on $SHA is '$state', so there is nothing to approve"
             exit 1
           fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context=verifier \
             -f description="Warnings approved" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --event pull_request --limit 1 --json databaseId --jq '.[0].databaseId')
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$SHA" --event pull_request --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          [ -n "$run" ]
+          until [ "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json status --jq .status)" = completed ]; do sleep 10; done
           job=$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json jobs --jq '.jobs[] | select(.name == "gate") | .databaseId')
           attempt=$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json attempt --jq .attempt)
           gh run rerun -R "$GITHUB_REPOSITORY" --job "$job"
-          for _ in $(seq 60); do
-            sleep 5
-            now=$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json attempt,status --jq '"\(.attempt) \(.status)"')
-            [ "$now" != "$((attempt + 1)) completed" ] || break
-          done
+          until [ "$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json attempt,status --jq '"\(.attempt) \(.status)"')" = "$((attempt + 1)) completed" ]; do sleep 5; done
           gh workflow run automerge.yml -R "$GITHUB_REPOSITORY"
