@@ -153,7 +153,9 @@ Tools: `brew install swiftlint swiftformat deno jq`.
 
 The `verifier` status only exists on PRs where the verifier agent was run, so docs PRs never need it. When the verifier finds ❌ it posts `failure`. When it finds only ⚠️ (checks that need a person), it posts `pending` and starts `.github/workflows/verifier-signoff.yml`, which waits on the `verifier-signoff` environment: Adam approves or rejects it under the PR's checks. Approve sets `verifier` to `success` and re-runs `gate`; Reject leaves it `pending`, so `gate` stays red.
 
-The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow; bump them there when you upgrade locally. Actions are pinned to commit SHAs with the tag in a trailing comment, and `.github/dependabot.yml` proposes updates weekly.
+The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow; bump them there when you upgrade locally. Actions are pinned to commit SHAs with the tag in a trailing comment, and `.github/dependabot.yml` proposes updates weekly for them and for the Swift packages in `ButtercupKit/Package.swift`.
+
+Dependabot PRs have no `verifier` or `code-review` status, so they don't auto-merge: Adam merges them by hand once `gate` is green. Before merging a Swift bump, bring the app's own lockfile (`Buttercup.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`) to the same versions as `ButtercupKit/Package.resolved`. Otherwise the Kit tests can run the new version while the app builds the old one.
 
 `.gitleaks.toml` allowlists only reviewed false positives (today the two public `anon` keys in `Buttercup.xcodeproj`), each with its reason. A real secret is never allowlisted: rotate it first and tell Adam. gitleaks ignores AWS keys ending in `EXAMPLE`, so use another fake value when testing the scan.
 
