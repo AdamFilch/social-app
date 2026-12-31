@@ -175,6 +175,8 @@ jobs:
             scripts/checks/$check.sh "$base" || fail=1
           done
           exit $fail
+      - name: PR classifier and auto-merge selftest
+        run: scripts/checks/classify-pr-selftest.sh
 
   swift-lint:
     runs-on: ubuntu-latest

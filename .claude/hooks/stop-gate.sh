@@ -70,7 +70,7 @@ if [[ $have_base == 1 ]]; then
     fi
   fi
   for c in "$checkroot"/scripts/checks/*.sh; do
-    [[ $c == */added-lines.sh || $c == */hooks-selftest.sh ]] && continue
+    [[ $c == */added-lines.sh || $c == *-selftest.sh ]] && continue
     run_in "$checkroot" "$c" "$base"
   done
   if [[ -n $snap ]]; then
