@@ -22,7 +22,7 @@ App Store Guideline 5.1.1(v) says an app that lets people create an account must
 **MVP**
 - Settings "Delete account" row, a confirm dialog, then re-authenticating with Sign in with Apple
 - `supabase/functions/delete-account/index.ts` (Apple revoke, immediate purge, `auth.admin.deleteUser`)
-- Reuse the storage-delete helper from `purge-ended-pairs` (move it into `_shared/` if it isn't there already), with the chunk size found by [44]
+- Reuse the storage-delete helper from `purge-ended-pairs` (move it into `_shared/` if it isn't there already), with the chunk size found by [44] (100, see [34] A4)
 - Client: `SessionStore.deleteAccount()`, then `onPairEnded`'s reset, then `.signedOut`
 - Deno tests; pgTAP cases if a SQL helper is added
 
