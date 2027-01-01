@@ -174,6 +174,7 @@ class Server: URLProtocol, @unchecked Sendable {
         if Self.notPaired, method == "POST", url.path.hasPrefix("/rest/v1/"), !url.path.contains("/rpc/") {
             return (400, #"{"code":"P0001","message":"not_paired"}"#)
         }
+        if method == "DELETE" { return (code, "[]") }
         let upload = method == "POST" && url.path.contains("/storage/")
         return (code, upload ? #"{"Key":"k","Id":"i"}"# : json(path, body, paired))
     }

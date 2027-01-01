@@ -12,7 +12,10 @@ extension SignedInTests {
         )
         let outbox = try await Outbox(client: signedIn(paired: true).client, container: container)
         let id = UUID()
-        outbox.context.insert(OutboxAction(sendNote: .init(noteId: id, imagePath: "notes/\(id).heic")))
+        outbox.context.insert(OutboxAction(
+            kind: .sendNote,
+            payload: OutboxAction.SendNote(noteId: id, imagePath: "notes/\(id).heic")
+        ))
         outbox.context.insert(Note(id: id, imagePath: "notes/\(id).heic"))
         try outbox.context.save()
         outbox.reset()

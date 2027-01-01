@@ -9,6 +9,16 @@ extension SignedInTests {
         try outbox.context.fetchCount(FetchDescriptor<OutboxAction>())
     }
 
+    private var stored: SoundRecord {
+        SoundRecord(id: callA, senderId: callB, title: "Meow", audioPath: "a.m4a", durationMs: 1000)
+    }
+
+    private nonisolated static let changes: [(OutboxAction.Kind, String)] = [
+        (.updateSound, "PATCH /rest/v1/sounds"),
+        (.deleteSound, "DELETE /rest/v1/sounds"),
+        (.reorderSounds, "POST /rest/v1/rpc/reorder_sounds"),
+    ]
+
     private func queue(_ kind: OutboxAction.Kind, _ app: Stores) throws {
         switch kind {
         case .sendNote:
@@ -17,6 +27,12 @@ extension SignedInTests {
             let file = FileManager.default.temporaryDirectory.appending(path: "clip.m4a")
             try Data("x".utf8).write(to: file)
             try app.sounds.save(fileURL: file, title: "Meow", durationMs: 1000)
+        case .updateSound:
+            app.sounds.update(stored, title: "Purr", emoji: nil, trimStartMs: 0, trimEndMs: 900)
+        case .deleteSound:
+            app.sounds.delete(stored)
+        case .reorderSounds:
+            app.sounds.reorder([stored.id])
         }
     }
 
@@ -152,7 +168,7 @@ extension SignedInTests {
         #expect(resets == 1)
     }
 
-    @Test(arguments: OutboxAction.Kind.allCases)
+    @Test(arguments: [OutboxAction.Kind.sendNote, .uploadSound])
     func queueIsNotSentOnceThePartnerHasLeft(kind: OutboxAction.Kind) async throws {
         let session = try await signedIn(paired: true)
         let app = try stores(session)
@@ -171,7 +187,7 @@ extension SignedInTests {
         session.dismissEnded()
     }
 
-    @Test(arguments: OutboxAction.Kind.allCases)
+    @Test(arguments: [OutboxAction.Kind.sendNote, .uploadSound])
     func queueWaitsForAConfirmedPairThenSends(kind: OutboxAction.Kind) async throws {
         let session = try await signedIn(paired: true)
         let app = try stores(session)
@@ -190,7 +206,7 @@ extension SignedInTests {
         #expect(try queued(app.notes.outbox) == 0)
     }
 
-    @Test(arguments: OutboxAction.Kind.allCases)
+    @Test(arguments: [OutboxAction.Kind.sendNote, .uploadSound])
     func notPairedDropsTheActionAndItsUpload(kind: OutboxAction.Kind) async throws {
         let session = try await signedIn(paired: true)
         let app = try stores(session)
@@ -204,6 +220,58 @@ extension SignedInTests {
         #expect(Server.hit("DELETE /storage/v1/object/").count == 1)
         #expect(try queued(app.notes.outbox) == 0)
         #expect(asked == 1)
+    }
+
+    @Test(arguments: changes)
+    func soundChangeWaitsForAConfirmedPairThenSends(kind: OutboxAction.Kind, request: String) async throws {
+        let session = try await signedIn(paired: true)
+        let app = try stores(session)
+        Server.failing = ["/rest/v1/profiles": 500]
+        Server.paths = []
+        try queue(kind, app)
+        await flushed(app.notes.outbox, after: "GET /rest/v1/profiles")
+
+        #expect(Server.hit(request).isEmpty)
+        #expect(try queued(app.notes.outbox) == 1)
+
+        Server.failing = [:]
+        await app.notes.outbox.flush()
+
+        #expect(Server.hit(request).count == 1)
+        #expect(try queued(app.notes.outbox) == 0)
+    }
+
+    @Test(arguments: changes)
+    func soundChangeIsNotSentOnceThePartnerHasLeft(kind: OutboxAction.Kind, request: String) async throws {
+        let session = try await signedIn(paired: true)
+        let app = try stores(session)
+        Server.failing = ["/rest/v1/profiles": 500]
+        Server.paths = []
+        try queue(kind, app)
+        await flushed(app.notes.outbox, after: "GET /rest/v1/profiles")
+        Server.failing = [:]
+        Server.paired = false
+
+        await app.notes.outbox.flush()
+
+        #expect(Server.hit(request).isEmpty)
+        #expect(try queued(app.notes.outbox) == 0)
+        session.dismissEnded()
+    }
+
+    @Test func resetDuringAReorderSendsNoOrder() async throws {
+        let session = try await signedIn(paired: true)
+        let app = try stores(session)
+        Server.hold = ["GET /rest/v1/sounds"]
+        try queue(.reorderSounds, app)
+        await held()
+
+        app.notes.reset()
+        app.sounds.reset()
+        Server.release()
+        await settle()
+
+        #expect(Server.hit("POST /rest/v1/rpc/reorder_sounds").isEmpty)
     }
 
     @Test func resetDuringADuplicateUploadKeepsTheStoredFile() async throws {

@@ -6,8 +6,10 @@ import SwiftData
 
 @Model
 public final class OutboxAction {
-    public enum Kind: String, Codable, CaseIterable, Sendable {
-        case sendNote, uploadSound
+    public enum Kind: String, Codable, Sendable {
+        case sendNote, uploadSound, updateSound, deleteSound, reorderSounds
+
+        var isSound: Bool { self != .sendNote }
     }
 
     public struct SendNote: Codable {
@@ -31,30 +33,54 @@ public final class OutboxAction {
         }
     }
 
+    public struct UpdateSound: Codable {
+        public let soundId: UUID
+        public let senderId: UUID
+        public let title: String
+        public let emoji: String?
+        public let trimStartMs: Int
+        public let trimEndMs: Int
+    }
+
+    public struct DeleteSound: Codable {
+        public let soundId: UUID
+        public let senderId: UUID
+        public let audioPath: String
+    }
+
+    public struct ReorderSounds: Codable {
+        public let senderId: UUID
+        public let ids: [UUID]
+
+        static func apply(_ ids: [UUID], to current: [UUID]) -> [UUID] {
+            var unranked = Set(current)
+            let ranked = ids.filter { unranked.remove($0) != nil }
+            return current.filter(unranked.contains) + ranked
+        }
+
+        public static func apply(_ ids: [UUID], to sounds: [SoundRecord]) -> [SoundRecord] {
+            let byID = Dictionary(sounds.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            return apply(ids, to: sounds.map(\.id)).compactMap { byID[$0] }
+        }
+    }
+
     @Attribute(.unique) public var id: UUID
     public var kind: Kind
     public var payload: Data
     public var createdAt: Date
     public var attempts: Int
 
-    public init(sendNote: SendNote) {
+    public init(kind: Kind, payload: some Encodable) {
         id = UUID()
-        kind = .sendNote
-        payload = (try? JSONEncoder().encode(sendNote)) ?? Data()
-        createdAt = .now
-        attempts = 0
-    }
-
-    public init(uploadSound: UploadSound) {
-        id = UUID()
-        kind = .uploadSound
-        payload = (try? JSONEncoder().encode(uploadSound)) ?? Data()
+        self.kind = kind
+        self.payload = (try? JSONEncoder().encode(payload)) ?? Data()
         createdAt = .now
         attempts = 0
     }
 }
 
-private struct OtherSender: Error {}
+struct OtherSender: Error {}
+struct BadPayload: Error {}
 
 private struct Delivery {
     let table: String
@@ -79,7 +105,7 @@ public final class Outbox {
     @ObservationIgnored public var canSend: (() async -> Bool)?
     @ObservationIgnored public var onOnline: (() -> Void)?
     @ObservationIgnored public var onNotPaired: (() -> Void)?
-    @ObservationIgnored var onDropped: ((UUID) -> Void)?
+    @ObservationIgnored var onDropped: ((UUID, OutboxAction.Kind) -> Void)?
 
     @ObservationIgnored let container: ModelContainer
     var context: ModelContext { container.mainContext }
@@ -124,7 +150,9 @@ public final class Outbox {
             again = false
             let actions = (try? context.fetch(FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
             guard !actions.isEmpty, await canSend?() ?? true, started == generation else { break }
+            var soundsBlocked = false
             for action in actions {
+                if action.kind.isSound, soundsBlocked { continue }
                 action.attempts += 1
                 do {
                     try await perform(action, generation: started)
@@ -132,7 +160,7 @@ public final class Outbox {
                     context.delete(action)
                 } catch {
                     guard started == generation else { break }
-                    if action.kind == .uploadSound, Self.isPermanent(error) { drop(action) }
+                    soundsBlocked = blocksSounds(action, after: error) || soundsBlocked
                 }
                 try? context.save()
             }
@@ -150,28 +178,76 @@ public final class Outbox {
         try? FileManager.default.removeItem(at: Self.directory.appending(path: "notes"))
     }
 
+    enum Failure { case drop, hold, skip }
+
+    static func failure(of kind: OutboxAction.Kind, _ error: Error) -> Failure {
+        guard kind.isSound, !(error is OtherSender) else { return .skip }
+        return isPermanent(error) ? .drop : .hold
+    }
+
     static func isPermanent(_ error: Error) -> Bool {
         switch error {
         case let error as PostgrestError: ["23502", "23503", "23514", "42501"].contains(error.code)
         case let error as StorageError: error.message.localizedCaseInsensitiveContains("row-level security")
         case let error as CocoaError: error.code == .fileReadNoSuchFile
+        case is BadPayload: true
         default: false
         }
     }
 
+    private func blocksSounds(_ action: OutboxAction, after error: Error) -> Bool {
+        let failure = Self.failure(of: action.kind, error)
+        if failure == .drop { drop(action) }
+        return failure == .hold
+    }
+
     private func drop(_ action: OutboxAction) {
-        let sound = try? JSONDecoder().decode(OutboxAction.UploadSound.self, from: action.payload)
+        let (id, kind) = (action.id, action.kind)
         context.delete(action)
-        if let sound { onDropped?(sound.soundId) }
+        onDropped?(id, kind)
+    }
+
+    private func payload<T: Decodable>(of action: OutboxAction) throws -> T {
+        do {
+            return try JSONDecoder().decode(T.self, from: action.payload)
+        } catch {
+            throw BadPayload()
+        }
     }
 
     private func perform(_ action: OutboxAction, generation started: Int) async throws {
         switch action.kind {
         case .sendNote:
-            try await send(JSONDecoder().decode(OutboxAction.SendNote.self, from: action.payload), generation: started)
+            try await send(payload(of: action), generation: started)
         case .uploadSound:
-            let sound = try JSONDecoder().decode(OutboxAction.UploadSound.self, from: action.payload)
-            try await upload(sound, generation: started)
+            try await upload(payload(of: action), generation: started)
+        case .updateSound:
+            let edit: OutboxAction.UpdateSound = try payload(of: action)
+            try await requireSignedIn(edit.senderId)
+            guard started == generation else { return }
+            let values: [String: AnyJSON] = [
+                "title": .string(edit.title),
+                "emoji": edit.emoji.map(AnyJSON.string) ?? .null,
+                "trim_start_ms": .integer(edit.trimStartMs),
+                "trim_end_ms": .integer(edit.trimEndMs),
+            ]
+            let id = edit.soundId.uuidString.lowercased()
+            try await client.from("sounds").update(values).eq("id", value: id).execute()
+        case .deleteSound:
+            let sound: OutboxAction.DeleteSound = try payload(of: action)
+            try await requireSignedIn(sound.senderId)
+            guard started == generation else { return }
+            try await client.from("sounds").delete().eq("id", value: sound.soundId.uuidString.lowercased()).execute()
+            _ = try await client.storage.from("sounds").remove(paths: [sound.audioPath])
+        case .reorderSounds:
+            let reorder: OutboxAction.ReorderSounds = try payload(of: action)
+            try await requireSignedIn(reorder.senderId)
+            struct Row: Decodable { let id: UUID }
+            let current: [Row] = try await client.from("sounds").select("id").order("position").execute().value
+            guard started == generation else { return }
+            let ranked = OutboxAction.ReorderSounds.apply(reorder.ids, to: current.map(\.id))
+            let ids = ranked.map { $0.uuidString.lowercased() }
+            try await client.rpc("reorder_sounds", params: ["ordered_ids": ids]).execute()
         }
     }
 
@@ -188,7 +264,7 @@ public final class Outbox {
     }
 
     private func upload(_ sound: OutboxAction.UploadSound, generation started: Int) async throws {
-        guard try await client.auth.session.user.id == sound.senderId else { throw OtherSender() }
+        try await requireSignedIn(sound.senderId)
         let id = sound.soundId.uuidString.lowercased()
         let path = "\(sound.senderId.uuidString.lowercased())/\(id).m4a"
         let row: [String: AnyJSON] = [
@@ -225,5 +301,9 @@ public final class Outbox {
             _ = try? await bucket.remove(paths: [delivery.path])
             notPaired = true
         }
+    }
+
+    private func requireSignedIn(_ sender: UUID) async throws {
+        guard try await client.auth.session.user.id == sender else { throw OtherSender() }
     }
 }

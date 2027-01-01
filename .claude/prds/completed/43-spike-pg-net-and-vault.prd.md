@@ -1,6 +1,6 @@
 # [43]: Spike: pg_net and Vault for the purge cron
 
-**Source:** [architecture/onboarding-pairing.md](../architecture/onboarding-pairing.md) Risks. **Blocks:** [34]. **Open item:** Row 5 in [open-items.md](../open-items.md).
+**Source:** [architecture/onboarding-pairing.md](../../architecture/onboarding-pairing.md) Risks. **Blocks:** [34]. **Open item:** Row 5 in [open-items.md](../../open-items.md).
 
 A spike. It answers one question and changes no application code. It runs before the ticket it blocks so the answer is known before that ticket is built.
 
@@ -43,10 +43,10 @@ Locally: with `supabase start` and `supabase functions serve` running, create a 
 The working local URL and the exact steps to create the Vault secret locally and on hosted, including how the function URL differs between them and whether the migration can hold it or must read it from Vault. Recorded in the architecture Risks row 'pg_net reaching…' and in [34]'s Data Model scheduled-job section.
 
 ## Acceptance Criteria
-- [ ] AC1: A local `net.http_post` reaches a served function with the Vault key and gets a 2xx; without the key it is rejected.
-- [ ] AC2: The answer lists the local URL, the hosted URL source and the Vault steps for both.
-- [ ] AC3: The architecture Risks row is updated and no throwaway files remain.
-- [ ] AC4: `supabase db reset && supabase test db` passes with the repo unchanged.
+- [x] AC1: A local `net.http_post` reaches a served function with the Vault key and gets a 2xx; without the key it is rejected.
+- [x] AC2: The answer lists the local URL, the hosted URL source and the Vault steps for both.
+- [x] AC3: The architecture Risks row is updated and no throwaway files remain.
+- [x] AC4: `supabase db reset && supabase test db` passes with the repo unchanged.
 
 ---
-*Status: READY — ticket [43]*
+*Status: COMPLETED — PR #78*
