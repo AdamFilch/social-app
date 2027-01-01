@@ -82,8 +82,10 @@ struct SoundsTab: View {
         .onChange(of: recordOpen) { _, open in if open { player.stop() } }
         .onChange(of: editing) { _, sound in if sound != nil { player.stop() } }
         .onChange(of: calls.phase) { _, phase in
-            if phase != .idle { player.stop() }
-            if phase == .incoming { editing = nil }
+            if phase != .idle {
+                player.stop()
+                editing = nil
+            }
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active { refresh += 1 } else { dragLive = false } }
     }

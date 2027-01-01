@@ -13,7 +13,6 @@ struct CallingView: View {
     @AppStorage("lastSeenNoteID") private var lastSeenNoteID = ""
     @State private var latest: OpenNotes?
     @State private var isComposing = false
-    @State private var sent: NoteSendResult?
 
     private var name: String { session.partner?.displayName ?? "" }
 
@@ -34,12 +33,7 @@ struct CallingView: View {
             .padding(.bottom, 24)
         }
         .background(Color("Background"))
-        .fullScreenCover(isPresented: $isComposing) {
-            if let sent { onSent(sent) }
-            sent = nil
-        } content: {
-            NewNoteView(partnerName: name) { sent = $0 }
-        }
+        .noteComposer(isPresented: $isComposing, partnerName: name, onSent: onSent)
         .task { await calls.loadHistory() }
         .task(id: notesChanged) { await loadLatest() }
     }

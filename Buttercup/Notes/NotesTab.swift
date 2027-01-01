@@ -17,7 +17,6 @@ struct NotesTab: View {
     @Binding var open: OpenNotes?
     let notesChanged: Int
     @State private var isComposing = false
-    @State private var sent: NoteSendResult?
     @State private var today = Self.calendar.startOfDay(for: .now)
     @State private var selectedDay = Self.calendar.startOfDay(for: .now)
     @State private var loaded: [Date: [NoteRecord]] = [:]
@@ -105,14 +104,9 @@ struct NotesTab: View {
         }
         .padding(.top, 4)
         .background(Color("Background"))
-        .fullScreenCover(isPresented: $isComposing) {
-            if let sent {
-                onSent(sent)
-                refresh += 1
-            }
-            sent = nil
-        } content: {
-            NewNoteView(partnerName: session.partner?.displayName ?? "") { sent = $0 }
+        .noteComposer(isPresented: $isComposing, partnerName: session.partner?.displayName ?? "") {
+            onSent($0)
+            refresh += 1
         }
         .task(id: [showsMonth, showsMonth ? visibleMonth : week, refresh] as [AnyHashable]) {
             if showsMonth { await loadMonth(visibleMonth) } else { await load(week) }

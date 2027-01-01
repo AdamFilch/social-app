@@ -80,6 +80,8 @@ extension SignedInTests {
         #expect(Server.sent("POST end-call").allSatisfy { $0.contains(callA.uuidString) && $0.contains("ended") })
         first.cancel()
         second.cancel()
+        _ = await first.value
+        _ = await second.value
     }
 
     @Test func decliningAnotherCallKeepsTheHeldOne() async throws {

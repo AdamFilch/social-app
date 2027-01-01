@@ -15,7 +15,40 @@ enum NoteTab: CaseIterable {
     }
 }
 
+extension View {
+    func noteComposer(
+        isPresented: Binding<Bool>,
+        partnerName: String,
+        onSent: @escaping (NoteSendResult) -> Void
+    ) -> some View {
+        modifier(NoteComposer(isPresented: isPresented, partnerName: partnerName, onSent: onSent))
+    }
+}
+
+private struct NoteComposer: ViewModifier {
+    @Environment(CallStore.self) private var calls
+    @Binding var isPresented: Bool
+    let partnerName: String
+    let onSent: (NoteSendResult) -> Void
+    @State private var draft = NoteDraft()
+    @State private var sent: NoteSendResult?
+
+    private var callFree: Bool { calls.phase == .idle && calls.failure == nil }
+
+    func body(content: Content) -> some View {
+        let shown = Binding(get: { isPresented && callFree }, set: { if callFree { isPresented = $0 } })
+        return content.fullScreenCover(isPresented: shown) {
+            if let sent { onSent(sent) }
+            sent = nil
+            if !isPresented { draft = NoteDraft() }
+        } content: {
+            NewNoteView(draft: draft, partnerName: partnerName) { sent = $0 }
+        }
+    }
+}
+
 struct NewNoteView: View {
+    @Bindable var draft: NoteDraft
     let partnerName: String
     let onSent: (NoteSendResult) -> Void
     @Environment(NotesStore.self) private var notes
@@ -25,16 +58,9 @@ struct NewNoteView: View {
     @AppStorage("noteCameraFront") private var front = false
     @State private var camera = Camera()
     @State private var flash = false
-    @State private var draft = NoteDraft()
-    @State private var tab: NoteTab = .draw
-    @State private var tool: DrawTool = .pen
-    @State private var colour: InkColour = .ink
     @State private var pendingDiscard: (() -> Void)?
     @State private var dragOffset: CGFloat = 0
     @State private var height: CGFloat = 896
-    @State private var noteText = ""
-    @State private var textColour: InkColour = .ink
-    @State private var noteFont: NoteFont = .rounded
     @FocusState private var textFocused: Bool
     @State private var canvasFrame: CGRect = .zero
     @State private var toolsRest: CGFloat = .infinity
@@ -46,7 +72,7 @@ struct NewNoteView: View {
         ZStack(alignment: .top) {
             content
                 .ignoresSafeArea(.keyboard)
-            if editing, tab == .text {
+            if editing, draft.tab == .text {
                 GeometryReader { geo in
                     let top = min(toolsRest, geo.size.height - Self.toolsHeight)
                     textTools(raised: top < toolsRest)
@@ -60,13 +86,13 @@ struct NewNoteView: View {
             }
         }
         .coordinateSpace(.named("note"))
-        .onChange(of: tab) { _, new in
-            if new != .text { noteText = "" }
+        .onChange(of: draft.tab) { _, new in
+            if new != .text { draft.text = "" }
         }
         .onChange(of: textFocused) { _, focused in
             if !focused { raisedTop = nil }
         }
-        .animation(.easeOut(duration: 0.15), value: tab)
+        .animation(.easeOut(duration: 0.15), value: draft.tab)
         .task(id: [draft.mode == .photo && draft.photo == nil, front, scenePhase == .active]) {
             if draft.mode == .photo, draft.photo == nil, scenePhase == .active {
                 await camera.start(front: front)
@@ -95,18 +121,25 @@ struct NewNoteView: View {
         VStack(spacing: 0) {
             topBand
                 .padding(.top, 8)
-            NoteCanvas(draft: draft, tool: tool, colour: colour, partnerName: partnerName, camera: camera, preview: textPreview)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("note")) } action: { canvasFrame = $0 }
-                .overlay {
-                    if textFocused {
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onTapGesture { textFocused = false }
-                            .accessibilityHidden(true)
-                    }
+            NoteCanvas(
+                draft: draft,
+                tool: draft.tool,
+                colour: draft.colour,
+                partnerName: partnerName,
+                camera: camera,
+                preview: textPreview
+            )
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("note")) } action: { canvasFrame = $0 }
+            .overlay {
+                if textFocused {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { textFocused = false }
+                        .accessibilityHidden(true)
                 }
-                .padding(.horizontal, 8)
-                .padding(.top, 8)
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
             if !editing {
                 CameraRow(flash: $flash, front: $front, onShutter: capture)
                     .disabled(camera.status != .ready)
@@ -116,24 +149,24 @@ struct NewNoteView: View {
             if editing {
                 PillTabRow(
                     tabs: NoteTab.allCases,
-                    selection: $tab,
+                    selection: $draft.tab,
                     disabled: [.face],
                     title: \.title,
                     accessibilityLabel: { $0 == .face ? "Face stickers, coming later" : $0.title }
                 )
                 .padding(.top, 16)
                 .transition(.opacity)
-                if tab == .draw {
+                if draft.tab == .draw {
                     drawPanel
                         .padding(.top, 16)
                         .transition(.opacity)
                 }
-                if tab == .stickers {
+                if draft.tab == .stickers {
                     stickersPanel
                         .padding(.top, 14)
                         .transition(.opacity)
                 }
-                if tab == .emoji {
+                if draft.tab == .emoji {
                     EmojiStrip(categories: Emoji.categories, rows: 2) { emoji in
                         withAnimation(.easeOut(duration: 0.15)) {
                             draft.add(.emoji(emoji), at: CGPoint(x: 0.5, y: 0.5), select: true)
@@ -142,7 +175,7 @@ struct NewNoteView: View {
                     .padding(.top, 4)
                     .transition(.opacity)
                 }
-                if tab == .text {
+                if draft.tab == .text {
                     Color.clear
                         .frame(height: Self.toolsHeight)
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("note")).minY } action: { toolsRest = $0 }
@@ -158,7 +191,7 @@ struct NewNoteView: View {
     private func capture() {
         camera.capture(flash: flash && !front) { image in
             withAnimation(.easeOut(duration: 0.15)) {
-                tab = .draw
+                draft.tab = .draw
                 draft.photo = image
             }
         }
@@ -173,7 +206,7 @@ struct NewNoteView: View {
         }
     }
 
-    private var trimmedText: String { noteText.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmedText: String { draft.text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var previewY: CGFloat {
         guard canvasFrame.height > 0 else { return 0.5 }
@@ -182,15 +215,16 @@ struct NewNoteView: View {
     }
 
     private var textPreview: NoteItem? {
-        guard tab == .text, !trimmedText.isEmpty else { return nil }
-        return NoteItem(kind: .text(trimmedText, noteFont, textColour.color), center: CGPoint(x: 0.5, y: previewY))
+        guard draft.tab == .text, !trimmedText.isEmpty else { return nil }
+        let kind = NoteItem.Kind.text(trimmedText, draft.font, draft.textColour.color)
+        return NoteItem(kind: kind, center: CGPoint(x: 0.5, y: previewY))
     }
 
     private func textTools(raised: Bool) -> some View {
         TextStickerComposer(
-            text: $noteText,
-            colour: $textColour,
-            font: $noteFont,
+            text: $draft.text,
+            colour: $draft.textColour,
+            font: $draft.font,
             focus: $textFocused,
             colours: InkColour.allCases,
             fonts: NoteFont.allCases,
@@ -213,7 +247,7 @@ struct NewNoteView: View {
         withAnimation(.easeOut(duration: 0.15)) {
             draft.add(preview.kind, at: preview.center, select: true)
         }
-        noteText = ""
+        draft.text = ""
         textFocused = false
     }
 
@@ -249,13 +283,34 @@ struct NewNoteView: View {
         .gesture(swipeDown)
     }
 
+    private func send() {
+        draft.selection = nil
+        guard let image = NoteRenderer.heic(draft, side: canvasFrame.width),
+              let result = try? notes.send(imageData: image) else { return }
+        onSent(result)
+        dismiss()
+    }
+
+    private func confirm(_ action: @escaping () -> Void) {
+        if draft.hasProgress {
+            pendingDiscard = action
+        } else {
+            action()
+        }
+    }
+}
+
+private extension NewNoteView {
     private var drawPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DrawTools(tool: $tool, canUndo: !draft.history.isEmpty) { draft.undo() }
+            DrawTools(tool: $draft.tool, canUndo: !draft.history.isEmpty) { draft.undo() }
                 .padding(.horizontal, 16)
             ColourDots(
                 colours: InkColour.allCases,
-                selection: Binding(get: { colour }, set: { colour = $0; tool = .pen }),
+                selection: Binding(
+                    get: { draft.colour },
+                    set: { draft.colour = $0; draft.tool = .pen }
+                ),
                 layout: .grid(rows: 2),
                 colour: \.color,
                 name: \.name
@@ -301,24 +356,8 @@ struct NewNoteView: View {
                 if shouldClose { confirm { dismiss() } }
             }
     }
-
-    private func send() {
-        draft.selection = nil
-        guard let image = NoteRenderer.heic(draft, side: canvasFrame.width),
-              let result = try? notes.send(imageData: image) else { return }
-        onSent(result)
-        dismiss()
-    }
-
-    private func confirm(_ action: @escaping () -> Void) {
-        if draft.hasProgress {
-            pendingDiscard = action
-        } else {
-            action()
-        }
-    }
 }
 
 #Preview {
-    NewNoteView(partnerName: "Sam") { _ in }
+    NewNoteView(draft: NoteDraft(), partnerName: "Sam") { _ in }
 }
