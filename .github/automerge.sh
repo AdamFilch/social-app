@@ -52,8 +52,11 @@ body=$(jq -r --arg marker "$marker" '
    elif owned("waiting") != [] then "wait for GitHub"
    else "you" end) as $next
   | (owned("human") | if . == [] then "not so far" else "yes" end) as $human
-  | [$marker, "## Merge status", "", "**Next:** \($next)  ", "**Needs a human:** \($human)", "",
-     "| | Check | Who acts | Detail |", "| --- | --- | --- | --- |"]
+  | [$marker, "## Merge status", "", "**Next:** \($next)  ", "**Needs a human:** \($human)", ""]
+    + (if any(.blockers[]; .name == "Verifier" and .owner == "human") then
+         ["- [ ] <!-- signoff sha=\(.sha) --> **Approve the verifier warnings.** Check the ⚠️ rows first, then tick this box.", ""]
+       else [] end)
+    + ["| | Check | Who acts | Detail |", "| --- | --- | --- | --- |"]
     + [.checks[] | "| \(if .met then "✅" elif .owner == "waiting" then "⏳" elif .owner == "human" then "👤" else "❌" end) | \(.name) | \(if .met then "" else .owner | who end) | \(.detail | cell) |"]
     + ["", "For commit `\(.sha[0:7])`. Updated by `.github/automerge.sh`."]
   | join("\n")' <<<"$result")
