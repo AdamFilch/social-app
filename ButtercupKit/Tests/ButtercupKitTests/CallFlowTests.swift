@@ -3,6 +3,26 @@ import Foundation
 import Testing
 
 extension SignedInTests {
+    @Test func hangingUpBeforeAnswerReturnsEndsTheCall() async throws {
+        let store = try await callStore()
+        Server.requests = []
+        Server.hold = ["POST answer-call"]
+        let answering = Task { await store.answer(id: callA) }
+        await until { Server.held.count == 1 }
+
+        await store.end()
+        Server.release()
+        _ = await answering.value
+
+        #expect(store.phase == .idle)
+        #expect(store.failure == nil)
+        #expect(store.hasEnded(callA))
+        #expect(Server.requests.count == 2)
+        #expect(Server.sent("POST answer-call").count == 1)
+        #expect(Server.sent("POST end-call").count == 1)
+        #expect(Server.sent("POST end-call").allSatisfy { $0.contains(callA.uuidString) && $0.contains("\"ended\"") })
+    }
+
     @Test func aDeclinedCallDoesNotRingAgain() async throws {
         let store = try await callStore()
 
@@ -28,12 +48,13 @@ extension SignedInTests {
 
     @Test func answeringWhileStartingACallAnswersIt() async throws {
         let store = try await callStore()
-        Server.slow = ["start-call"]
+        Server.hold = ["POST start-call"]
         let starting = Task { await store.startCall(video: false) }
-        await until { store.phase == .outgoing }
+        await until { Server.held.count == 1 }
 
         Task { await store.answer(id: callB) }
         await until { store.call?.id == callB }
+        Server.release()
         await starting.value
 
         #expect(store.call?.id == callB)
@@ -74,11 +95,12 @@ extension SignedInTests {
     @Test func cancellingBeforeACollidingCallReturnsStillShowsIt() async throws {
         let store = try await callStore()
         Server.incoming = true
-        Server.slow = ["start-call"]
+        Server.hold = ["POST start-call"]
         let starting = Task { await store.startCall(video: false) }
-        await until { store.phase == .outgoing }
+        await until { Server.held.count == 1 }
 
         await store.end()
+        Server.release()
         await starting.value
 
         #expect(store.phase == .incoming)

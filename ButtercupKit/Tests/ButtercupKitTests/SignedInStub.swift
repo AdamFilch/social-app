@@ -25,7 +25,6 @@ class Server: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var deleteStatus = 204
     nonisolated(unsafe) static var expiresAt = 4_102_444_800
     nonisolated(unsafe) static var hang: Set<String> = []
-    nonisolated(unsafe) static var slow: Set<String> = []
     nonisolated(unsafe) static var hold: Set<String> = []
     nonisolated(unsafe) static var held: [() -> Void] = []
     nonisolated(unsafe) static var endStatus = 200
@@ -38,7 +37,6 @@ class Server: URLProtocol, @unchecked Sendable {
         deleteStatus = 204
         expiresAt = 4_102_444_800
         hang = []
-        slow = []
         hold = []
         held = []
         endStatus = 200
@@ -99,7 +97,6 @@ class Server: URLProtocol, @unchecked Sendable {
         let body = readBody()
         Self.requests.append("\(method) \(path) \(url.query() ?? "") \(body)")
         if Self.hang.contains("\(method) \(path)") { return }
-        if Self.slow.contains(path) { Thread.sleep(forTimeInterval: 0.3) }
         if Self.hold.contains("\(method) \(path)") {
             nonisolated(unsafe) let loop = CFRunLoopGetCurrent()
             let loader = self
@@ -150,7 +147,7 @@ struct SignedInTests {
     }
 
     func until(_ condition: () -> Bool) async {
-        let end = ContinuousClock.now + .seconds(5)
+        let end = ContinuousClock.now + .seconds(15)
         while !condition(), ContinuousClock.now < end {
             try? await Task.sleep(for: .milliseconds(10))
         }
