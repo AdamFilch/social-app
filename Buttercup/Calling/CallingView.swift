@@ -133,18 +133,23 @@ struct CallingView: View {
                 Text(ago)
                     .font(.subheadline)
                     .foregroundStyle(Color("TextSecondary"))
-                Button {
-                    isComposing = true
-                } label: {
-                    Label("Send one back", systemImage: "pencil.tip")
-                        .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil)
-                }
-                .buttonStyle(PillButtonStyle(kind: .secondary, size: .small))
-                .padding(.top, 6)
+                sendBackButton
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+
+    private var sendBackButton: some View {
+        Button {
+            isComposing = true
+        } label: {
+            Label("Send one back", systemImage: "pencil.tip")
+                .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil)
+        }
+        .buttonStyle(PillButtonStyle(kind: .secondary, size: .small))
+        .disabled(calls.phase != .idle)
+        .padding(.top, 6)
     }
 
     private func recentCalls(_ history: [Call]) -> some View {

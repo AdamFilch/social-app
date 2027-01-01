@@ -15,6 +15,8 @@ private struct Row: Encodable {
 @MainActor
 public final class DeviceRegistrar {
     static let tokenKey = "registeredApnsToken"
+    var uploadWait: Duration = .seconds(2)
+    var removalLimit: Duration = .seconds(5)
 
     private let session: SessionStore
     private let env: String
@@ -51,9 +53,9 @@ public final class DeviceRegistrar {
     }
 
     private func remove() async {
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + removalLimit
         if let uploading {
-            await giveUp(after: .seconds(2)) { await uploading.value }
+            await giveUp(after: uploadWait) { await uploading.value }
             uploading.cancel()
         }
         guard let token = apnsToken ?? UserDefaults.standard.string(forKey: Self.tokenKey),

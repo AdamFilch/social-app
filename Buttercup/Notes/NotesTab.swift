@@ -11,6 +11,7 @@ struct NotesTab: View {
 
     @Environment(SessionStore.self) private var session
     @Environment(NotesStore.self) private var store
+    @Environment(CallStore.self) private var calls
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     let onSent: (NoteSendResult) -> Void
@@ -55,6 +56,7 @@ struct NotesTab: View {
                     Label("Make a note", systemImage: "pencil.tip").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PillButtonStyle(height: 56, sticker: true))
+                .disabled(calls.phase != .idle)
                 .padding(.trailing, 3)
             }
             .padding(.horizontal, 20)

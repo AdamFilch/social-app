@@ -101,14 +101,16 @@ struct SoundsTab: View {
                 slot: dragLive && dragging == sound.id
             ) { player.tap(sound, store: store) }
         }
-        .accessibilityAction(named: "Edit") { editing = sound }
-        .accessibilityAction(named: "Delete") { deleting = sound }
+        .accessibilityAction(named: "Edit") { edit(sound) }
+        .accessibilityAction(named: "Delete") { delete(sound) }
         .accessibilityAction(named: "Move earlier") { move(sound, by: -1) }
         .accessibilityAction(named: "Move later") { move(sound, by: 1) }
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contextMenu {
-            Button("Edit", systemImage: "pencil") { dragging = nil; editing = sound }
-            Button("Delete", systemImage: "trash", role: .destructive) { dragging = nil; deleting = sound }
+            if calls.phase == .idle {
+                Button("Edit", systemImage: "pencil") { edit(sound) }
+                Button("Delete", systemImage: "trash", role: .destructive) { delete(sound) }
+            }
         }
         .onDrag {
             player.stop()
@@ -126,6 +128,18 @@ struct SoundsTab: View {
                 .frame(width: 116, height: 108)
         }
         .onDrop(of: [.text], delegate: tileDrop(target: sound.id))
+    }
+
+    private func edit(_ sound: SoundRecord) {
+        guard calls.phase == .idle else { return }
+        dragging = nil
+        editing = sound
+    }
+
+    private func delete(_ sound: SoundRecord) {
+        guard calls.phase == .idle else { return }
+        dragging = nil
+        deleting = sound
     }
 
     private func tileDrop(target: UUID?, reorders: Bool = true) -> TileDrop {

@@ -23,6 +23,34 @@ extension SignedInTests {
         #expect(Server.sent("POST end-call").allSatisfy { $0.contains(callA.uuidString) && $0.contains("\"ended\"") })
     }
 
+    @Test func aNewCallClearsTheLastFailure() async throws {
+        let store = try await callStore()
+        store.failure = .unreachable
+        Server.hold = ["POST start-call"]
+        let starting = Task { await store.startCall(video: false) }
+        await until { Server.held.count == 1 }
+
+        #expect(store.failure == nil)
+
+        await store.end()
+        Server.release()
+        await starting.value
+    }
+
+    @Test func answeringClearsTheLastFailure() async throws {
+        let store = try await callStore()
+        store.failure = .busy
+        Server.hold = ["POST answer-call"]
+        let answering = Task { await store.answer(id: callA) }
+        await until { Server.held.count == 1 }
+
+        #expect(store.failure == nil)
+
+        await store.end()
+        Server.release()
+        _ = await answering.value
+    }
+
     @Test func aDeclinedCallDoesNotRingAgain() async throws {
         let store = try await callStore()
 

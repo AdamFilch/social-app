@@ -38,7 +38,10 @@ private struct NoteComposer: ViewModifier {
     func body(content: Content) -> some View {
         let shown = Binding(get: { isPresented && callFree }, set: { if callFree { isPresented = $0 } })
         return content.fullScreenCover(isPresented: shown) {
-            if let sent { onSent(sent) }
+            if let sent {
+                onSent(sent)
+                isPresented = false
+            }
             sent = nil
             if !isPresented { draft = NoteDraft() }
         } content: {

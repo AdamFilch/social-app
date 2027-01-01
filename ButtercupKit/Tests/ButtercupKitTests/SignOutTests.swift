@@ -119,17 +119,19 @@ extension SignedInTests {
     @Test func signOutWaitsForAnUploadBeforeDeleting() async throws {
         let session = try await signedIn()
         let devices = DeviceRegistrar(session: session, production: false)
+        devices.uploadWait = .seconds(60)
+        devices.removalLimit = .seconds(60)
         Server.hold = ["POST devices"]
-        let uploading = Task { await devices.set(apns: "aaa", voip: "vvv") }
+        let uploading = Task { await devices.set(apns: "ccc", voip: "vvv") }
         await until { !Server.held.isEmpty }
         let leaving = Task { await session.signOut() }
         try await Task.sleep(for: .milliseconds(300))
 
-        #expect(Server.sent("DELETE devices").isEmpty)
+        #expect(!Server.sent("DELETE devices").contains { $0.contains("apns_token=eq.ccc") })
 
         Server.release()
         await uploading.value
         await leaving.value
-        #expect(!Server.sent("DELETE devices").isEmpty)
+        #expect(Server.sent("DELETE devices").contains { $0.contains("apns_token=eq.ccc") })
     }
 }

@@ -92,6 +92,7 @@ public final class CallStore: NSObject, RoomDelegate {
 
     public func startCall(video: Bool, id: UUID = UUID()) async {
         guard phase == .idle, !session.signingOut else { return }
+        failure = nil
         attempt = id
         phase = .outgoing
         let response: Response
@@ -123,6 +124,7 @@ public final class CallStore: NSObject, RoomDelegate {
     public func answer(id: UUID) async -> Bool {
         guard !session.signingOut else { return false }
         if attempt == id, phase != .incoming { return true }
+        failure = nil
         if attempt != id { leave() }
         attempt = id
         phase = .connecting
