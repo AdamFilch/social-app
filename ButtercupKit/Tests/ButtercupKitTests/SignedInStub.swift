@@ -28,6 +28,7 @@ class Server: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var hold: Set<String> = []
     nonisolated(unsafe) static var held: [() -> Void] = []
     nonisolated(unsafe) static var endStatus = 200
+    nonisolated(unsafe) static var answered = false
     nonisolated(unsafe) static var status = "ringing"
     nonisolated(unsafe) static var incoming = false
 
@@ -40,6 +41,7 @@ class Server: URLProtocol, @unchecked Sendable {
         hold = []
         held = []
         endStatus = 200
+        answered = false
         status = "ringing"
         incoming = false
     }
@@ -111,11 +113,13 @@ class Server: URLProtocol, @unchecked Sendable {
 
     private func respond(_ url: URL, _ method: String, _ body: String) {
         let path = url.lastPathComponent
-        let code = method == "DELETE" ? Self.deleteStatus : path == "end-call" ? Self.endStatus : 200
+        let refused = Self.answered && path == "end-call" && !body.contains(#""ended""#)
+        let code = refused ? 409 : method == "DELETE" ? Self.deleteStatus : path == "end-call" ? Self.endStatus : 200
         guard let response = HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)
         else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(json(path, body).utf8))
+        let reply = refused ? #"{"error":"invalid_transition"}"# : json(path, body)
+        client?.urlProtocol(self, didLoad: Data(reply.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 }

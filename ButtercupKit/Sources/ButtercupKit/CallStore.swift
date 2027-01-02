@@ -50,6 +50,7 @@ public final class CallStore: NSObject, RoomDelegate {
     private var timeout: Task<Void, Never>?
     private var listening = false
     var reconnecting = false
+    @ObservationIgnored private var inFlight = 0
     @ObservationIgnored private var endedIDs: Set<UUID> = []
 
     public init(session: SessionStore) {
@@ -103,6 +104,7 @@ public final class CallStore: NSObject, RoomDelegate {
             if attempt == id { await fail(error) }
             return
         }
+        if response.incoming == true, session.signingOut { return await endStale(response.call, reason: "declined") }
         if response.incoming == true { return await ringInstead(response.call, of: id) }
         guard attempt == id else { return await endStale(response.call, reason: "cancelled") }
         call = response.call
@@ -218,18 +220,6 @@ public final class CallStore: NSObject, RoomDelegate {
         sync()
     }
 
-    private func publishCamera(in room: Room) async throws {
-        guard front, let videoSource else {
-            let options = CameraCaptureOptions(position: front ? .front : .back)
-            try await room.localParticipant.setCamera(enabled: true, captureOptions: options)
-            return
-        }
-        let track = await LocalVideoTrack.createBufferTrack(name: "camera", source: .camera)
-        guard self.room === room else { return }
-        if let capturer = track.capturer as? BufferCapturer { videoSource(capturer) }
-        try await room.localParticipant.publish(videoTrack: track)
-    }
-
     private func apply(_ row: Call) async {
         if row.status == "ringing", canRing(row) {
             attempt = row.id
@@ -264,7 +254,10 @@ extension CallStore {
     public func hasEnded(_ id: UUID) -> Bool { endedIDs.contains(id) }
 
     private func hangUpForSignOut() async {
-        await giveUp(after: .seconds(5)) { await self.end() }
+        await giveUp(after: .seconds(5)) {
+            await self.end()
+            while self.inFlight > 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+        }
         failure = nil
     }
 
@@ -297,11 +290,16 @@ extension CallStore {
     }
 
     private func send(_ reason: String, for id: UUID) async {
-        _ = try? await invoke("end-call", ["call_id": id.uuidString, "reason": reason])
+        do { _ = try await invoke("end-call", ["call_id": id.uuidString, "reason": reason]) } catch {
+            let answered = errorCode(error) == "invalid_transition" && ["cancelled", "missed"].contains(reason)
+            if answered, call?.id != id { await send("ended", for: id) }
+        }
     }
 
     private func invoke(_ name: String, _ body: [String: String]) async throws -> Response {
-        try await session.client.functions.invoke(name, options: .init(body: body), decoder: AnyJSON.decoder)
+        inFlight += 1
+        defer { inFlight -= 1 }
+        return try await session.client.functions.invoke(name, options: .init(body: body), decoder: AnyJSON.decoder)
     }
 
     private func errorCode(_ error: Error) -> String? {
