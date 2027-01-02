@@ -12,6 +12,7 @@ cat >"$work/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FX/log"
 case "$*" in
+  */contents/*) path="${*##*/contents/}"; cat "$FX/$(basename "${path%%\?*}")"; exit ;;
   "pr edit"* | "pr merge"*) exit 0 ;;
   *"-X POST"* | *"-X PATCH"*) exit 0 ;;
   "pr list"*) [ -e "$FX/listed" ] && exit 0; touch "$FX/listed"; f=list ;;
@@ -108,10 +109,43 @@ green; edit pr '.isDraft = true'
 expect "draft" "needs human"
 green; edit pr '.labels = [{name: "hold"}]'
 expect "hold" "needs human"
-green; edit files '. + [{filename: "supabase/migrations/1.sql"}]'
+green; edit files '. + [{filename: "supabase/migrations/1.sql", status: "modified", deletions: 1}]'
 expect "high-risk file" "high risk,needs human"
-green; edit files '[{filename: "docs/a.sql", previous_filename: "supabase/migrations/1.sql"}]'
+green; edit files '[{filename: "docs/a.sql", previous_filename: "supabase/migrations/1.sql", status: "renamed", deletions: 0}]'
 expect "renamed high-risk file" "high risk,needs human"
+
+table='create table public.moods (id uuid primary key, owner_id uuid not null);
+alter table public.moods enable row level security;
+create policy "moods select own" on public.moods for select to authenticated using (owner_id = (select auth.uid()));'
+func='create function public.tidy(p_id uuid) returns void language sql security definer set search_path = '"''"' as $$ delete from public.moods where id = p_id; $$;
+grant execute on function public.tidy(uuid) to authenticated;'
+closed='revoke execute on function public.tidy(uuid) from public, anon;'
+asserts="select throws_ok('select public.tidy(null)', '42501', null, 'public.moods is refused');"
+migration() {
+  green
+  printf '%s\n' "$2" >"$FX/1.sql"
+  printf '%s\n' "${3-$asserts}" >"$FX/a.test.sql"
+  echo '[{"filename":"supabase/migrations/1.sql","status":"added","deletions":0},{"filename":"supabase/tests/database/a.test.sql","status":"added","deletions":0}]' >"$FX/files"
+}
+migration table "$table"
+check "safe table: no labels" "$(labels)" ""
+"$root/.github/automerge.sh" 1 >/dev/null
+check "safe table: merged" "$(merged)" merged
+migration func "$table $func $closed"
+check "safe function: no labels" "$(labels)" ""
+migration func "$table $func"
+expect "function open to signed-out users" "high risk,needs human"
+migration func "$table $func $closed" "select ok(true, 'public.moods');"
+expect "function without a refusal test" "high risk,needs human"
+migration drop "drop table public.notes;"
+expect "dropping a table" "high risk,needs human"
+migration protected "$table create index d on public.devices (user_id);"
+expect "protected table" "high risk,needs human"
+migration mixed "$table"; edit files '. + [{filename: "supabase/functions/end-call/index.ts", status: "modified", deletions: 0}]'
+expect "safe migration beside an Edge Function" "high risk,needs human"
+migration unreadable "$table"; rm "$FX/1.sql"
+if "$root/.github/automerge.sh" 1 >/dev/null 2>&1; then code=0; else code=1; fi
+check "unreadable migration: fails without merging" "$code $(merged)" "1 open"
 
 green; edit pr '.isCrossRepository = true'
 "$root/.github/automerge.sh" 1 >/dev/null
