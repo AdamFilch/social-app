@@ -83,8 +83,10 @@ green; edit comments '.[0].body |= sub("✅"; "⚠️")'
 expect "signed-off warning row" "needs human"
 green; edit status '.statuses[0] += {state: "failure", description: "1 failed"}'
 expect "verifier failed" "needs developer"
+green; edit status '.statuses[0] += {state: "pending", description: "1 · needs sign-off"}'
+expect "sign-off pending with a green gate" "needs human"
 green; edit status '.statuses[0] += {state: "pending", description: "1 · needs sign-off"}'; edit runs '.check_runs[0].conclusion = "failure"'
-expect "sign-off pending with a red gate" "needs human"
+expect "sign-off pending with a red gate" "needs human,needs developer"
 green; edit status '.statuses[1] += {state: "failure", description: "needs fixes: x"}'
 expect "review needs fixes" "needs developer"
 green; edit status '.statuses[1] += {state: "failure", description: "blocked"}'
@@ -143,6 +145,14 @@ check "comment: updated in place" "$(grep -oE -- '-X (POST|PATCH) [^ ]+' "$FX/lo
 green
 DRY_RUN=1 "$root/.github/automerge.sh" 1 >/dev/null
 check "dry run: writes nothing" "$(grep -cE '^pr (edit|merge)|-X (POST|PATCH)' "$FX/log")" 0
+
+signoff_box() { DRY_RUN=1 "$root/.github/automerge.sh" 1 | grep -cF -- "- [ ] <!-- signoff sha=$sha -->"; }
+green
+check "sign-off box: absent when the verifier passed" "$(signoff_box)" 0
+green; edit status '.statuses[0] += {state: "failure", description: "1 failed"}'
+check "sign-off box: absent when the verifier failed" "$(signoff_box)" 0
+green; edit status '.statuses[0] += {state: "pending", description: "1 · needs sign-off"}'
+check "sign-off box: shown for the pending commit" "$(signoff_box)" 1
 
 green
 "$root/.github/automerge.sh" >/dev/null

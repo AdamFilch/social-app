@@ -4,6 +4,7 @@ import SwiftUI
 struct CallingView: View {
     @Environment(SessionStore.self) private var session
     @Environment(CallStore.self) private var calls
+    @Environment(CallKitController.self) private var callKit
     @Environment(NotesStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
     let onSent: (NoteSendResult) -> Void
@@ -12,7 +13,6 @@ struct CallingView: View {
     @AppStorage("lastSeenNoteID") private var lastSeenNoteID = ""
     @State private var latest: OpenNotes?
     @State private var isComposing = false
-    @State private var sent: NoteSendResult?
 
     private var name: String { session.partner?.displayName ?? "" }
 
@@ -33,12 +33,7 @@ struct CallingView: View {
             .padding(.bottom, 24)
         }
         .background(Color("Background"))
-        .fullScreenCover(isPresented: $isComposing) {
-            if let sent { onSent(sent) }
-            sent = nil
-        } content: {
-            NewNoteView(partnerName: name) { sent = $0 }
-        }
+        .noteComposer(isPresented: $isComposing, partnerName: name, onSent: onSent)
         .task { await calls.loadHistory() }
         .task(id: notesChanged) { await loadLatest() }
     }
@@ -80,12 +75,12 @@ struct CallingView: View {
             .accessibilityElement(children: .combine)
             pair {
                 Button {
-                    Task { await calls.startCall(video: false) }
+                    callKit.start(video: false)
                 } label: {
                     Label("Audio", systemImage: "phone.fill").frame(maxWidth: .infinity)
                 }
                 Button {
-                    Task { await calls.startCall(video: true) }
+                    callKit.start(video: true)
                 } label: {
                     Label("Video", systemImage: "video.fill").frame(maxWidth: .infinity)
                 }
@@ -138,18 +133,23 @@ struct CallingView: View {
                 Text(ago)
                     .font(.subheadline)
                     .foregroundStyle(Color("TextSecondary"))
-                Button {
-                    isComposing = true
-                } label: {
-                    Label("Send one back", systemImage: "pencil.tip")
-                        .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil)
-                }
-                .buttonStyle(PillButtonStyle(kind: .secondary, size: .small))
-                .padding(.top, 6)
+                sendBackButton
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+
+    private var sendBackButton: some View {
+        Button {
+            isComposing = true
+        } label: {
+            Label("Send one back", systemImage: "pencil.tip")
+                .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil)
+        }
+        .buttonStyle(PillButtonStyle(kind: .secondary, size: .small))
+        .disabled(calls.phase != .idle)
+        .padding(.top, 6)
     }
 
     private func recentCalls(_ history: [Call]) -> some View {

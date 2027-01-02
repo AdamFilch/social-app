@@ -35,6 +35,7 @@ struct ContentView: View {
     @State private var notesChanged = 0
     @State private var soundsChanged = 0
     @State private var recordOpen = false
+    @State private var deletingSound: SoundRecord?
     @State private var selection: AppTab = .calling
     @State private var toast: Toast?
     @State private var toastCount = 0
@@ -52,7 +53,7 @@ struct ContentView: View {
                         case .notes:
                             NotesTab(onSent: showToast, open: $openNotes, notesChanged: notesChanged)
                         case .sounds:
-                            SoundsTab(soundsChanged: soundsChanged, recordOpen: $recordOpen)
+                            SoundsTab(soundsChanged: soundsChanged, recordOpen: $recordOpen, deleting: $deletingSound)
                         }
                     }
                     .toolbar(.hidden, for: .tabBar)
@@ -85,16 +86,23 @@ struct ContentView: View {
                 .buttonStyle(PillButtonStyle(kind: .secondary, height: 52))
             }
         }
-        .environment(\.openSettings) { showsSettings = true }
+        .environment(\.showsSettings, $showsSettings)
         .sheet(isPresented: $showsSettings) {
             SettingsView(paired: session.state == .ready)
                 .presentationDetents([.medium, .large])
         }
         .onChange(of: calls.phase) { _, phase in
-            if phase == .incoming { showsSettings = false }
+            if phase != .idle { showsSettings = false }
         }
-        .accessibilityHidden(openNotes != nil || recordOpen)
+        .accessibilityHidden(openNotes != nil || recordOpen || deletingSound != nil)
         .overlay { RecordFlow(open: $recordOpen) }
+        .overlay {
+            DialogCard(isPresented: Binding(get: { deletingSound != nil }, set: { if !$0 { deletingSound = nil } })) {
+                if let sound = deletingSound {
+                    DeleteSoundCard(sound: sound) { deletingSound = nil }
+                }
+            }
+        }
         .overlay {
             DialogCard(isPresented: Binding(get: { openNotes != nil }, set: { if !$0 { openNotes = nil } })) {
                 if let open = openNotes {
@@ -128,10 +136,11 @@ struct ContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: calls.phase)
-        .sheet(isPresented: .constant(calls.phase == .incoming)) { IncomingSheet() }
+        .simulatorIncomingSheet(calls)
         .alert(failureMessage, isPresented: Binding(get: { calls.failure != nil }, set: { if !$0 { calls.failure = nil } })) {}
         .sensoryFeedback(.success, trigger: calls.connectedAt) { _, new in new != nil }
         .sensoryFeedback(.error, trigger: calls.failure) { _, new in new != nil }
+        .onReceive(NotificationCenter.default.publisher(for: .openCalling)) { _ in selection = .calling }
         .task { await calls.listen() }
         .task { for await _ in notes.changes() { notesChanged += 1 } }
         .task { for await _ in sounds.changes() { soundsChanged += 1 } }
