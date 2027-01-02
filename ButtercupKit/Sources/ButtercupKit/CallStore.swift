@@ -220,18 +220,6 @@ public final class CallStore: NSObject, RoomDelegate {
         sync()
     }
 
-    private func publishCamera(in room: Room) async throws {
-        guard front, let videoSource else {
-            let options = CameraCaptureOptions(position: front ? .front : .back)
-            try await room.localParticipant.setCamera(enabled: true, captureOptions: options)
-            return
-        }
-        let track = await LocalVideoTrack.createBufferTrack(name: "camera", source: .camera)
-        guard self.room === room else { return }
-        if let capturer = track.capturer as? BufferCapturer { videoSource(capturer) }
-        try await room.localParticipant.publish(videoTrack: track)
-    }
-
     private func apply(_ row: Call) async {
         if row.status == "ringing", canRing(row) {
             attempt = row.id
@@ -302,7 +290,10 @@ extension CallStore {
     }
 
     private func send(_ reason: String, for id: UUID) async {
-        _ = try? await invoke("end-call", ["call_id": id.uuidString, "reason": reason])
+        do { _ = try await invoke("end-call", ["call_id": id.uuidString, "reason": reason]) } catch {
+            let answered = errorCode(error) == "invalid_transition" && ["cancelled", "missed"].contains(reason)
+            if answered { await send("ended", for: id) }
+        }
     }
 
     private func invoke(_ name: String, _ body: [String: String]) async throws -> Response {
