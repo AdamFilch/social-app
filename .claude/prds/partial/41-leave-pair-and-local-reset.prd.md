@@ -130,6 +130,7 @@ Partner, next refresh ─► unpaired confirmed ─► endedPartner = cached par
 - Outbox flush now stops when `reset()` runs; `leavePair()` clears the partner and resets locally before refetching; `start-call` `not_paired` triggers `refresh()`; the banner and its shown tint are saved with the session so it survives a relaunch; a forced sign-out also resets; late sound and history loads are dropped after a reset.
 - After merging [23]: the reset also clears queued sound uploads and their files, pending tiles, the cached sound list and an open recording; a running flush inserts no row after a reset; late refresh, pairing and call replies are dropped; a server error during a token refresh keeps the session.
 - Deletion and sending now need an authenticated reply: anonymous data requests are refused on the phone, the outbox flushes only after a refresh confirms the pair, the leave intent survives a relaunch, and Supabase traffic bypasses the HTTP cache.
+- The Realtime socket is no longer refused (calls and live updates had stopped working), an invite link rechecks a cached pair first, and a session that ends by itself clears the invite state.
 
 ### Needs attention
 - Do not merge before [34] (Decision Log U1).
