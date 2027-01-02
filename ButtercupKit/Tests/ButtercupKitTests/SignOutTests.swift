@@ -85,6 +85,75 @@ extension SignedInTests {
         #expect(store.phase == .idle)
     }
 
+    @Test(arguments: ["start-call", "answer-call"], [false, true])
+    func signOutEndsACallStillBeingPlacedBeforeLogout(request: String, hungUpFirst: Bool) async throws {
+        let session = try await signedIn()
+        let store = CallStore(session: session)
+        Server.requests = []
+        Server.hold = ["POST \(request)"]
+        let placing = Task {
+            if request == "start-call" { await store.startCall(video: false) } else { await store.answer(id: callA) }
+        }
+        await until { !Server.held.isEmpty }
+        if hungUpFirst { await store.end() }
+        let leaving = Task { await session.signOut() }
+        try await Task.sleep(for: .milliseconds(300))
+
+        Server.release()
+        await leaving.value
+        await placing.value
+
+        let end = try #require(Server.requests.firstIndex { $0.hasPrefix("POST end-call") })
+        let logout = try #require(Server.requests.firstIndex { $0.hasPrefix("POST logout") })
+        #expect(end < logout)
+        #expect(Server.requests[end].contains(callA.uuidString))
+        #expect(Server.requests[end].contains(request == "start-call" ? "cancelled" : "ended"))
+        #expect(!session.isSignedIn)
+        #expect(store.phase == .idle)
+        #expect(store.call == nil)
+    }
+
+    @Test func signOutGivesUpOnACallThatIsNeverPlaced() async throws {
+        let session = try await signedIn()
+        let store = CallStore(session: session)
+        Server.hang = ["POST start-call"]
+        let placing = Task { await store.startCall(video: false) }
+        await until { !Server.sent("POST start-call").isEmpty }
+
+        let took = await ContinuousClock().measure { await session.signOut() }
+
+        #expect(took < .seconds(7))
+        #expect(!session.isSignedIn)
+        #expect(store.phase == .idle)
+        #expect(store.failure == nil)
+        placing.cancel()
+    }
+
+    @Test func aCollidingCallDuringSignOutIsDeclinedWithoutRinging() async throws {
+        let session = try await signedIn()
+        let store = CallStore(session: session)
+        var rang = false
+        store.onEvent = { if case .incoming = $0 { rang = true } }
+        Server.incoming = true
+        Server.hold = ["POST start-call"]
+        let placing = Task { await store.startCall(video: false) }
+        await until { !Server.held.isEmpty }
+        let leaving = Task { await session.signOut() }
+        try await Task.sleep(for: .milliseconds(300))
+
+        Server.release()
+        await leaving.value
+        await placing.value
+
+        let end = try #require(Server.requests.firstIndex { $0.hasPrefix("POST end-call") })
+        let logout = try #require(Server.requests.firstIndex { $0.hasPrefix("POST logout") })
+        #expect(end < logout)
+        #expect(Server.requests[end].contains("declined"))
+        #expect(!rang)
+        #expect(store.phase == .idle)
+        #expect(store.call == nil)
+    }
+
     @Test func aRingDuringSignOutDoesNotReachTheNextAccount() async throws {
         let session = try await signedIn()
         let store = CallStore(session: session)

@@ -50,6 +50,7 @@ public final class CallStore: NSObject, RoomDelegate {
     private var timeout: Task<Void, Never>?
     private var listening = false
     var reconnecting = false
+    @ObservationIgnored private var inFlight = 0
     @ObservationIgnored private var endedIDs: Set<UUID> = []
 
     public init(session: SessionStore) {
@@ -103,6 +104,7 @@ public final class CallStore: NSObject, RoomDelegate {
             if attempt == id { await fail(error) }
             return
         }
+        if response.incoming == true, session.signingOut { return await endStale(response.call, reason: "declined") }
         if response.incoming == true { return await ringInstead(response.call, of: id) }
         guard attempt == id else { return await endStale(response.call, reason: "cancelled") }
         call = response.call
@@ -264,7 +266,10 @@ extension CallStore {
     public func hasEnded(_ id: UUID) -> Bool { endedIDs.contains(id) }
 
     private func hangUpForSignOut() async {
-        await giveUp(after: .seconds(5)) { await self.end() }
+        await giveUp(after: .seconds(5)) {
+            await self.end()
+            while self.inFlight > 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+        }
         failure = nil
     }
 
@@ -301,7 +306,9 @@ extension CallStore {
     }
 
     private func invoke(_ name: String, _ body: [String: String]) async throws -> Response {
-        try await session.client.functions.invoke(name, options: .init(body: body), decoder: AnyJSON.decoder)
+        inFlight += 1
+        defer { inFlight -= 1 }
+        return try await session.client.functions.invoke(name, options: .init(body: body), decoder: AnyJSON.decoder)
     }
 
     private func errorCode(_ error: Error) -> String? {
