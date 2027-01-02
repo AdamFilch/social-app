@@ -157,7 +157,7 @@ extension SignedInTests {
         notes.reset()
         sounds.reset()
         Server.release()
-        await settle()
+        await until { !Server.hit("DELETE /storage/v1/object/\(table)").isEmpty }
 
         #expect(Server.hit("POST /rest/v1/\(table)").isEmpty)
         #expect(Server.hit("DELETE /storage/v1/object/\(table)").count == 1)

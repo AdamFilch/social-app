@@ -83,6 +83,10 @@ public final class SessionStore {
             pairedAt = nil
             endedPartner = nil
             endedTint = nil
+            pendingPreview = nil
+            prefill = nil
+            inviteError = nil
+            celebration = nil
             Self.defaults?.removeObject(forKey: Self.savedKey)
             state = .signedOut
             if was != .signedOut { onPairEnded?() }
@@ -196,6 +200,7 @@ public final class SessionStore {
 
     public func openInvite(_ url: URL) async {
         guard url.scheme == "buttercup", url.host() == "invite", let code = InviteCode.parse(url.absoluteString) else { return }
+        if state == .ready { await refresh() }
         if state == .ready {
             linkWhilePaired = true
         } else if state == .unpaired {

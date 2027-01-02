@@ -300,19 +300,65 @@ extension SignedInTests {
         #expect(calls.history?.count == 1)
     }
 
+    @Test(arguments: [
+        ("/auth/v1/token", false),
+        ("/realtime/v1/websocket", false),
+        ("/rest/v1/notes", true),
+        ("/storage/v1/object/notes/x", true),
+        ("/functions/v1/start-call", true),
+    ])
+    func onlyAnonymousDataRequestsAreRefused(path: String, refused: Bool) throws {
+        var request = try URLRequest(url: #require(URL(string: "http://127.0.0.1:1" + path)))
+        request.setValue("key", forHTTPHeaderField: "apikey")
+        request.setValue("Bearer key", forHTTPHeaderField: "Authorization")
+        #expect(SignedRequestsOnly.canInit(with: request) == refused)
+
+        request.setValue("Bearer user-token", forHTTPHeaderField: "Authorization")
+        #expect(!SignedRequestsOnly.canInit(with: request))
+    }
+
+    @Test func aLinkOpenedAfterThePartnerLeftFillsThePairScreen() async throws {
+        let session = try await signedIn(paired: true)
+        #expect(session.state == .ready)
+        Server.paired = false
+
+        try await session.openInvite(#require(URL(string: "buttercup://invite/ABC234")))
+
+        #expect(session.prefill == InviteCode.display("ABC234"))
+        #expect(!session.linkWhilePaired)
+    }
+
+    @Test func aSessionThatEndsByItselfClearsTheInvite() async throws {
+        let session = try await signedIn()
+        session.prefill = "ABC 234"
+        session.inviteError = "x"
+        session.pendingPreview = InvitePreview(code: "ABC234", inviterName: "Sam", inviterTint: nil)
+        session.celebration = PairCelebration(restored: false)
+        try await session.client.auth.signOut()
+
+        await session.refresh()
+
+        #expect(session.state == .signedOut)
+        #expect(session.prefill == nil)
+        #expect(session.inviteError == nil)
+        #expect(session.pendingPreview == nil)
+        #expect(session.celebration == nil)
+    }
+
     @Test func privateMediaNeverReachesAHttpCache() async throws {
         let url = try #require(URL(string: "http://127.0.0.1:1/storage/v1/object/notes/old.heic"))
         let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-        URLCache.shared.storeCachedResponse(
+        let cache = URLCache(memoryCapacity: 1_000_000, diskCapacity: 0)
+        cache.storeCachedResponse(
             CachedURLResponse(response: response, data: Data("x".utf8)), for: URLRequest(url: url)
         )
-        await until { URLCache.shared.cachedResponse(for: URLRequest(url: url)) != nil }
-        #expect(URLCache.shared.cachedResponse(for: URLRequest(url: url)) != nil)
+        await until { cache.cachedResponse(for: URLRequest(url: url)) != nil }
+        #expect(cache.cachedResponse(for: URLRequest(url: url)) != nil)
 
-        let network = SignedRequestsOnly.network()
+        let network = SignedRequestsOnly.network(purging: cache)
 
-        await until { URLCache.shared.cachedResponse(for: URLRequest(url: url)) == nil }
-        #expect(URLCache.shared.cachedResponse(for: URLRequest(url: url)) == nil)
+        await until { cache.cachedResponse(for: URLRequest(url: url)) == nil }
+        #expect(cache.cachedResponse(for: URLRequest(url: url)) == nil)
         #expect(network.configuration.urlCache == nil)
     }
 }
