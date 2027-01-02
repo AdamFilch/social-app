@@ -53,6 +53,8 @@ Adds `SessionStore.leavePair()`, the "Leave pair" row and dialog, `onPairEnded` 
 | Arch (Leaving) | How the partner finds out | The next write failing with `not_paired` (outbox insert, `start-call` 403) triggers `refresh()`; or return to the front; or `NWPathMonitor` online runs `refresh()`; or the next launch | | User |
 | Arch (Risks) | Queued items at leave | A note or sound queued just before the pair ended is dropped; the outbox removes its file | Accepted | User |
 | A1 | Leave while an active call | `CallStore.end()` first, then `leave_pair`, which also ends any ringing or answered call server-side | | Claude — from the architecture |
+| U1 | Merge order with [34] | PR #38 is held and must not merge before [34] (pair scoping and purge) is merged. The "Leave pair" row stays in the code and this ticket makes no backend change | Until then a new partner can read old notes, sounds and calls | User (2027-01-02) |
+| U2 | Sign out while your own call is still being placed | A separate ticket, not part of PR #38 (open item 48) | The row stays `ringing` with no `end-call` | User (2027-01-02) |
 
 ## Behaviour
 ```
@@ -130,5 +132,6 @@ Partner, next refresh ─► unpaired confirmed ─► endedPartner = cached par
 - Deletion and sending now need an authenticated reply: anonymous data requests are refused on the phone, the outbox flushes only after a refresh confirms the pair, the leave intent survives a relaunch, and Supabase traffic bypasses the HTTP cache.
 
 ### Needs attention
+- Do not merge before [34] (Decision Log U1).
 - Open items 17 to 19 track the live-call check, the [34] side of AC7 and AC9.
 - Verify AC9 with notes or sounds created between 2A and 2B before leaving.
