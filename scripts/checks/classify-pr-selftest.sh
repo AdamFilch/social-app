@@ -83,8 +83,10 @@ green; edit comments '.[0].body |= sub("✅"; "⚠️")'
 expect "signed-off warning row" "needs human"
 green; edit status '.statuses[0] += {state: "failure", description: "1 failed"}'
 expect "verifier failed" "needs developer"
+green; edit status '.statuses[0] += {state: "pending", description: "1 · needs sign-off"}'
+expect "sign-off pending with a green gate" "needs human"
 green; edit status '.statuses[0] += {state: "pending", description: "1 · needs sign-off"}'; edit runs '.check_runs[0].conclusion = "failure"'
-expect "sign-off pending with a red gate" "needs human"
+expect "sign-off pending with a red gate" "needs human,needs developer"
 green; edit status '.statuses[1] += {state: "failure", description: "needs fixes: x"}'
 expect "review needs fixes" "needs developer"
 green; edit status '.statuses[1] += {state: "failure", description: "blocked"}'
