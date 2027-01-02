@@ -2,6 +2,22 @@ import Foundation
 @_exported import LiveKit
 import Supabase
 
+struct CallResponse: Decodable {
+    let call: Call
+    let token: String?
+    let livekitUrl: String?
+    let incoming: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case call, token, incoming
+        case livekitUrl = "livekit_url"
+    }
+}
+
+struct CallErrorBody: Decodable {
+    let error: String
+}
+
 extension CallStore {
     public enum Event: Sendable {
         case incoming(Call)

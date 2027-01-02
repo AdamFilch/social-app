@@ -78,9 +78,12 @@ public struct SoundRecord: Codable, Sendable, Identifiable, Equatable {
 @Observable @MainActor
 public final class SoundsStore {
     public static let directory = Outbox.directory.appending(path: "Sounds")
+    public static let recordings = Outbox.directory.appending(path: "Recordings")
     private static let listURL = directory.appending(path: "list.json")
 
     public enum SaveError: Error { case signedOut, noAudio }
+
+    private var epoch = 0
 
     enum Change {
         case upload(SoundRecord)
@@ -240,7 +243,17 @@ public final class SoundsStore {
         enqueue(.reorderSounds, OutboxAction.ReorderSounds(senderId: sender, ids: ids))
     }
 
+    public func reset() {
+        epoch += 1
+        cached = nil
+        queued = []
+        uploadFailed = false
+        try? FileManager.default.removeItem(at: Self.directory)
+        try? FileManager.default.removeItem(at: Self.recordings)
+    }
+
     public func sounds() async throws -> [SoundRecord] {
+        let started = epoch
         let stillWaiting = Set(waiting().map(\.id))
         let sentBefore = Set(queued.map(\.id)).subtracting(stillWaiting)
         let rows: [SoundRecord] = try await client.from("sounds")
@@ -248,6 +261,7 @@ public final class SoundsStore {
             .order("position")
             .execute()
             .value
+        guard started == epoch else { return rows }
         cached = rows
         try? FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
         try? JSONEncoder().encode(rows).write(to: Self.listURL, options: .atomic)
@@ -259,7 +273,7 @@ public final class SoundsStore {
             try? FileManager.default.removeItem(at: url)
         }
         Task {
-            for row in rows { _ = try? await file(for: row) }
+            for row in rows where started == epoch { _ = try? await file(for: row) }
         }
         return all ?? rows
     }
@@ -271,7 +285,9 @@ public final class SoundsStore {
     public func file(for sound: SoundRecord) async throws -> URL {
         let url = localURL(for: sound)
         if FileManager.default.fileExists(atPath: url.path()) { return url }
+        let started = epoch
         let data = try await client.storage.from("sounds").download(path: sound.audioPath)
+        guard started == epoch else { throw CancellationError() }
         try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
         return url

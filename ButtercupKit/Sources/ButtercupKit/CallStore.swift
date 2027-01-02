@@ -50,13 +50,14 @@ public final class CallStore: NSObject, RoomDelegate {
     private var timeout: Task<Void, Never>?
     private var listening = false
     var reconnecting = false
+    private var epoch = 0
     @ObservationIgnored private var endedIDs: Set<UUID> = []
 
     public init(session: SessionStore) {
         self.session = session
         super.init()
         session.beforeSignOut.append { [weak self] in await self?.hangUpForSignOut() }
-        session.onSessionEnd.append { [weak self] in self?.clearForSessionEnd() }
+        session.onSessionEnd.append { [weak self] in self?.reset() }
     }
 
     public func listen() async {
@@ -70,24 +71,24 @@ public final class CallStore: NSObject, RoomDelegate {
 
     public func resync() async {
         guard let me = session.me?.id else { return }
+        let started = epoch
         let query = session.client.from("calls").select()
         let rows: [Call]? = if let call {
             try? await query.eq("id", value: call.id).execute().value
         } else {
             try? await query.eq("callee_id", value: me).eq("status", value: "ringing").execute().value
         }
-        for row in rows ?? [] { await apply(row) }
+        for row in rows ?? [] where started == epoch { await apply(row) }
     }
 
     public func loadHistory() async {
-        let owner = session.me?.id
+        let started = epoch
         let rows: [Call]? = try? await session.client.from("calls").select()
             .order("created_at", ascending: false)
             .limit(50)
             .execute()
             .value
-        guard owner == session.me?.id else { return }
-        history = rows
+        if started == epoch, let rows { history = rows }
     }
 
     public func startCall(video: Bool, id: UUID = UUID()) async {
@@ -95,7 +96,8 @@ public final class CallStore: NSObject, RoomDelegate {
         failure = nil
         attempt = id
         phase = .outgoing
-        let response: Response
+        let started = epoch
+        let response: CallResponse
         do {
             guard let reply = try await requestCall(video: video, attempt: id) else { return }
             response = reply
@@ -103,7 +105,10 @@ public final class CallStore: NSObject, RoomDelegate {
             if attempt == id { await fail(error) }
             return
         }
-        if response.incoming == true { return await ringInstead(response.call, of: id) }
+        if response.incoming == true {
+            if started == epoch { await ringInstead(response.call, of: id) }
+            return
+        }
         guard attempt == id else { return await endStale(response.call, reason: "cancelled") }
         call = response.call
         onEvent?(.outgoing(response.call))
@@ -157,15 +162,13 @@ public final class CallStore: NSObject, RoomDelegate {
         }
         let reason = reason ?? fallback
         leave()
-        await send(reason, for: call.id)
-        await loadHistory()
+        await finish(reason, for: call.id)
     }
 
     public func end(callID: UUID) async {
         markEnded(callID)
         if attempt == callID { return await end() }
-        await send("declined", for: callID)
-        await loadHistory()
+        await finish("declined", for: callID)
     }
 
     public func abandonIncoming(id: UUID) { if attempt == id, phase == .incoming { leave() } }
@@ -253,6 +256,12 @@ public final class CallStore: NSObject, RoomDelegate {
     }
 
     private func fail(_ error: Error) async {
+        if errorCode(error) == "not_paired" {
+            leave()
+            await session.refresh()
+            if session.partner != nil, phase == .idle { failure = .unreachable }
+            return
+        }
         failure = errorCode(error) == "busy" ? .busy : .unreachable
         await end()
     }
@@ -268,14 +277,15 @@ extension CallStore {
         failure = nil
     }
 
-    private func clearForSessionEnd() {
+    public func reset() {
+        epoch += 1
         leave()
         history = nil
         failure = nil
         onEvent?(.sessionEnded)
     }
 
-    private func requestCall(video: Bool, attempt id: UUID) async throws -> Response? {
+    private func requestCall(video: Bool, attempt id: UUID) async throws -> CallResponse? {
         let kind = ["kind": video ? "video" : "audio"]
         let reply = try await invoke("start-call", kind)
         guard attempt == id, reply.incoming == true, hasEnded(reply.call.id) else { return reply }
@@ -296,20 +306,26 @@ extension CallStore {
         return free && !session.signingOut && row.calleeId == session.me?.id && !hasEnded(row.id)
     }
 
+    private func finish(_ reason: String, for id: UUID) async {
+        let started = epoch
+        await send(reason, for: id)
+        if started == epoch { await loadHistory() }
+    }
+
     private func send(_ reason: String, for id: UUID) async {
         _ = try? await invoke("end-call", ["call_id": id.uuidString, "reason": reason])
     }
 
-    private func invoke(_ name: String, _ body: [String: String]) async throws -> Response {
+    private func invoke(_ name: String, _ body: [String: String]) async throws -> CallResponse {
         try await session.client.functions.invoke(name, options: .init(body: body), decoder: AnyJSON.decoder)
     }
 
     private func errorCode(_ error: Error) -> String? {
         guard case let FunctionsError.httpError(_, data) = error else { return nil }
-        return try? JSONDecoder().decode(ErrorBody.self, from: data).error
+        return try? JSONDecoder().decode(CallErrorBody.self, from: data).error
     }
 
-    private func join(_ response: Response, camera: Bool) async throws {
+    private func join(_ response: CallResponse, camera: Bool) async throws {
         guard let token = response.token, let url = response.livekitUrl else { throw URLError(.badServerResponse) }
         let room = Room(delegate: self)
         self.room = room
@@ -373,21 +389,5 @@ extension CallStore {
         guard attempt != call.id, self.call?.id != call.id else { return }
         markEnded(call.id)
         await send(reason, for: call.id)
-    }
-
-    private struct Response: Decodable {
-        let call: Call
-        let token: String?
-        let livekitUrl: String?
-        let incoming: Bool?
-
-        enum CodingKeys: String, CodingKey {
-            case call, token, incoming
-            case livekitUrl = "livekit_url"
-        }
-    }
-
-    private struct ErrorBody: Decodable {
-        let error: String
     }
 }

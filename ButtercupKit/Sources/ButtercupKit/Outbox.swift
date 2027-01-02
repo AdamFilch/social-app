@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Observation
 import Supabase
 import SwiftData
 
@@ -81,39 +82,54 @@ public final class OutboxAction {
 struct OtherSender: Error {}
 struct BadPayload: Error {}
 
+private struct Delivery {
+    let table: String
+    let path: String
+    let file: String
+    let contentType: String
+    let row: [String: AnyJSON]
+}
+
 private extension StorageError {
     var isDuplicate: Bool {
         statusCode == "409" || error == "Duplicate" || message.localizedCaseInsensitiveContains("already exists")
     }
 }
 
-@MainActor
+@Observable @MainActor
 public final class Outbox {
     public static let appGroup = "group.com.adamfilchoir.buttercup"
     public static let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)!
 
-    public var isOnline: Bool { monitor.currentPath.status == .satisfied }
-    public var onOnline: (() -> Void)?
-    var onDropped: ((UUID, OutboxAction.Kind) -> Void)?
+    public private(set) var isOnline = false
+    @ObservationIgnored public var canSend: (() async -> Bool)?
+    @ObservationIgnored public var onOnline: (() -> Void)?
+    @ObservationIgnored public var onNotPaired: (() -> Void)?
+    @ObservationIgnored var onDropped: ((UUID, OutboxAction.Kind) -> Void)?
 
-    let container: ModelContainer
+    @ObservationIgnored let container: ModelContainer
     var context: ModelContext { container.mainContext }
-    let client: SupabaseClient
-    private let monitor = NWPathMonitor()
-    private var flushing = false
-    private var again = false
+    @ObservationIgnored let client: SupabaseClient
+    @ObservationIgnored private let monitor = NWPathMonitor()
+    @ObservationIgnored private(set) var flushing = false
+    @ObservationIgnored private var again = false
+    @ObservationIgnored private var notPaired = false
+    @ObservationIgnored private var generation = 0
 
     public init(client: SupabaseClient, container: ModelContainer) {
         self.client = client
         self.container = container
         monitor.pathUpdateHandler = { [weak self] path in
-            guard path.status == .satisfied else { return }
+            let online = path.status == .satisfied
             Task { @MainActor in
+                self?.isOnline = online
+                guard online else { return }
                 self?.onOnline?()
                 await self?.flush()
             }
         }
         monitor.start(queue: .main)
+        isOnline = monitor.currentPath.status == .satisfied
     }
 
     public func enqueue(_ action: OutboxAction) {
@@ -128,27 +144,38 @@ public final class Outbox {
             return
         }
         flushing = true
+        notPaired = false
+        let started = generation
         repeat {
             again = false
             let actions = (try? context.fetch(FetchDescriptor<OutboxAction>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+            guard !actions.isEmpty, await canSend?() ?? true, started == generation else { break }
             var soundsBlocked = false
             for action in actions {
                 if action.kind.isSound, soundsBlocked { continue }
                 action.attempts += 1
                 do {
-                    try await perform(action)
+                    try await perform(action, generation: started)
+                    guard started == generation else { break }
                     context.delete(action)
                 } catch {
-                    switch Self.failure(of: action.kind, error) {
-                    case .drop: drop(action)
-                    case .hold: soundsBlocked = true
-                    case .skip: break
-                    }
+                    guard started == generation else { break }
+                    soundsBlocked = blocksSounds(action, after: error) || soundsBlocked
                 }
                 try? context.save()
             }
-        } while again
+        } while again && started == generation
         flushing = false
+        if again { Task { await flush() } }
+        if notPaired { onNotPaired?() }
+    }
+
+    public func reset() {
+        generation += 1
+        try? context.delete(model: OutboxAction.self)
+        try? context.delete(model: Note.self)
+        try? context.save()
+        try? FileManager.default.removeItem(at: Self.directory.appending(path: "notes"))
     }
 
     enum Failure { case drop, hold, skip }
@@ -168,6 +195,12 @@ public final class Outbox {
         }
     }
 
+    private func blocksSounds(_ action: OutboxAction, after error: Error) -> Bool {
+        let failure = Self.failure(of: action.kind, error)
+        if failure == .drop { drop(action) }
+        return failure == .hold
+    }
+
     private func drop(_ action: OutboxAction) {
         let (id, kind) = (action.id, action.kind)
         context.delete(action)
@@ -182,24 +215,16 @@ public final class Outbox {
         }
     }
 
-    private func perform(_ action: OutboxAction) async throws {
+    private func perform(_ action: OutboxAction, generation started: Int) async throws {
         switch action.kind {
         case .sendNote:
-            let note: OutboxAction.SendNote = try payload(of: action)
-            let sender = try await client.auth.session.user.id
-            let path = "\(sender.uuidString.lowercased())/\(note.noteId.uuidString.lowercased()).heic"
-            let data = try Data(contentsOf: Self.directory.appending(path: note.imagePath))
-            do {
-                try await client.storage.from("notes").upload(path, data: data, options: FileOptions(contentType: "image/heic", upsert: false))
-            } catch let error as StorageError where error.isDuplicate {}
-            do {
-                try await client.from("notes").insert(["id": note.noteId.uuidString, "sender_id": sender.uuidString, "image_path": path]).execute()
-            } catch let error as PostgrestError where error.code == "23505" {}
+            try await send(payload(of: action), generation: started)
         case .uploadSound:
-            try await upload(payload(of: action))
+            try await upload(payload(of: action), generation: started)
         case .updateSound:
             let edit: OutboxAction.UpdateSound = try payload(of: action)
             try await requireSignedIn(edit.senderId)
+            guard started == generation else { return }
             let values: [String: AnyJSON] = [
                 "title": .string(edit.title),
                 "emoji": edit.emoji.map(AnyJSON.string) ?? .null,
@@ -211,6 +236,7 @@ public final class Outbox {
         case .deleteSound:
             let sound: OutboxAction.DeleteSound = try payload(of: action)
             try await requireSignedIn(sound.senderId)
+            guard started == generation else { return }
             try await client.from("sounds").delete().eq("id", value: sound.soundId.uuidString.lowercased()).execute()
             _ = try await client.storage.from("sounds").remove(paths: [sound.audioPath])
         case .reorderSounds:
@@ -218,25 +244,29 @@ public final class Outbox {
             try await requireSignedIn(reorder.senderId)
             struct Row: Decodable { let id: UUID }
             let current: [Row] = try await client.from("sounds").select("id").order("position").execute().value
+            guard started == generation else { return }
             let ranked = OutboxAction.ReorderSounds.apply(reorder.ids, to: current.map(\.id))
             let ids = ranked.map { $0.uuidString.lowercased() }
             try await client.rpc("reorder_sounds", params: ["ordered_ids": ids]).execute()
         }
     }
 
-    private func requireSignedIn(_ sender: UUID) async throws {
-        guard try await client.auth.session.user.id == sender else { throw OtherSender() }
+    private func send(_ note: OutboxAction.SendNote, generation started: Int) async throws {
+        let sender = try await client.auth.session.user.id
+        let path = "\(sender.uuidString.lowercased())/\(note.noteId.uuidString.lowercased()).heic"
+        let row: [String: AnyJSON] = [
+            "id": .string(note.noteId.uuidString),
+            "sender_id": .string(sender.uuidString),
+            "image_path": .string(path),
+        ]
+        let delivery = Delivery(table: "notes", path: path, file: note.imagePath, contentType: "image/heic", row: row)
+        try await deliver(delivery, generation: started)
     }
 
-    private func upload(_ sound: OutboxAction.UploadSound) async throws {
+    private func upload(_ sound: OutboxAction.UploadSound, generation started: Int) async throws {
         try await requireSignedIn(sound.senderId)
         let id = sound.soundId.uuidString.lowercased()
         let path = "\(sound.senderId.uuidString.lowercased())/\(id).m4a"
-        let data = try Data(contentsOf: Self.directory.appending(path: sound.filePath))
-        do {
-            let options = FileOptions(contentType: "audio/mp4", upsert: false)
-            try await client.storage.from("sounds").upload(path, data: data, options: options)
-        } catch let error as StorageError where error.isDuplicate {}
         let row: [String: AnyJSON] = [
             "id": .string(id),
             "sender_id": .string(sound.senderId.uuidString.lowercased()),
@@ -245,8 +275,35 @@ public final class Outbox {
             "duration_ms": .integer(sound.durationMs),
             "trim_end_ms": .integer(sound.durationMs),
         ]
+        let delivery = Delivery(table: "sounds", path: path, file: sound.filePath, contentType: "audio/mp4", row: row)
+        try await deliver(delivery, generation: started)
+    }
+
+    private func deliver(_ delivery: Delivery, generation started: Int) async throws {
+        guard started == generation else { return }
+        let bucket = client.storage.from(delivery.table)
+        let data = try Data(contentsOf: Self.directory.appending(path: delivery.file))
+        var uploaded = true
         do {
-            try await client.from("sounds").insert(row).execute()
-        } catch let error as PostgrestError where error.code == "23505" {}
+            let options = FileOptions(contentType: delivery.contentType, upsert: false)
+            try await bucket.upload(delivery.path, data: data, options: options)
+        } catch let error as StorageError where error.isDuplicate {
+            uploaded = false
+        }
+        guard started == generation else {
+            if uploaded { _ = try? await bucket.remove(paths: [delivery.path]) }
+            return
+        }
+        do {
+            try await client.from(delivery.table).insert(delivery.row).execute()
+        } catch let error as PostgrestError where error.code == "23505" {
+        } catch let error as PostgrestError where error.message == "not_paired" {
+            _ = try? await bucket.remove(paths: [delivery.path])
+            notPaired = true
+        }
+    }
+
+    private func requireSignedIn(_ sender: UUID) async throws {
+        guard try await client.auth.session.user.id == sender else { throw OtherSender() }
     }
 }
