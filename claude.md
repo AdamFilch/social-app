@@ -153,7 +153,18 @@ Tools: `brew install swiftlint swiftformat deno jq`.
 
 The `verifier` status only exists on PRs where the verifier agent was run, so docs PRs never need it. When the verifier finds ❌ it posts `failure`. When it finds only ⚠️ (checks that need a person), it posts `pending`, and the PR's "Merge status" comment gains an "Approve the verifier warnings" checkbox. When Adam ticks it, `.github/workflows/verifier-signoff.yml` sets `verifier` to `success` on the commit the box was made for. The sign-off is optional for a hand merge: `pending` doesn't turn `gate` red, so Adam can merge without ticking the box. Auto-merge still needs `success`. To hold a PR back, label it `hold` and don't merge it. If the sign-off run fails partway, re-run it from the Actions tab. Only the repo owner's tick counts. Agents use Adam's `gh` login, so nothing technical stops them from ticking it, but they must never do so.
 
-The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow; bump them there when you upgrade locally. Actions are pinned to commit SHAs with the tag in a trailing comment, and `.github/dependabot.yml` proposes updates weekly.
+The Supabase CLI, Deno, LiveKit and gitleaks versions are pinned in the workflow; bump them there when you upgrade locally. Actions are pinned to commit SHAs with the tag in a trailing comment, and `.github/dependabot.yml` proposes updates weekly for them and for the Swift packages in `ButtercupKit/Package.swift`.
+
+The `codeql-action` group keeps its `init` and `analyze` steps in one PR, because the `codeql` job fails when their versions differ.
+
+Nobody runs the agents on Dependabot PRs by default, so they wait for Adam to merge them by hand once `gate` is green. A Swift bump that only touches `ButtercupKit/` is not high risk, so it auto-merges if the verifier and code-reviewer both pass on it. Before merging one or running the agents on it, sync the app's own lockfile on the PR branch; otherwise the Kit tests run the new version while the app builds the old one. Resolving alone keeps the old version, so copy the file first:
+
+```
+cp ButtercupKit/Package.resolved Buttercup.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+xcodebuild -resolvePackageDependencies -project Buttercup.xcodeproj -scheme Buttercup
+```
+
+The synced PR touches `Buttercup.xcodeproj/`, which is high risk, so Adam merges it by hand.
 
 `.gitleaks.toml` allowlists only reviewed false positives (today the two public `anon` keys in `Buttercup.xcodeproj`), each with its reason. A real secret is never allowlisted: rotate it first and tell Adam. gitleaks ignores AWS keys ending in `EXAMPLE`, so use another fake value when testing the scan.
 
