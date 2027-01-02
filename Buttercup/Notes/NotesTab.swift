@@ -11,13 +11,13 @@ struct NotesTab: View {
 
     @Environment(SessionStore.self) private var session
     @Environment(NotesStore.self) private var store
+    @Environment(CallStore.self) private var calls
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     let onSent: (NoteSendResult) -> Void
     @Binding var open: OpenNotes?
     let notesChanged: Int
     @State private var isComposing = false
-    @State private var sent: NoteSendResult?
     @State private var today = Self.calendar.startOfDay(for: .now)
     @State private var selectedDay = Self.calendar.startOfDay(for: .now)
     @State private var loaded: [Date: [NoteRecord]] = [:]
@@ -56,6 +56,7 @@ struct NotesTab: View {
                     Label("Make a note", systemImage: "pencil.tip").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PillButtonStyle(height: 56, sticker: true))
+                .disabled(calls.phase != .idle)
                 .padding(.trailing, 3)
             }
             .padding(.horizontal, 20)
@@ -105,14 +106,9 @@ struct NotesTab: View {
         }
         .padding(.top, 4)
         .background(Color("Background"))
-        .fullScreenCover(isPresented: $isComposing) {
-            if let sent {
-                onSent(sent)
-                refresh += 1
-            }
-            sent = nil
-        } content: {
-            NewNoteView(partnerName: session.partner?.displayName ?? "") { sent = $0 }
+        .noteComposer(isPresented: $isComposing, partnerName: session.partner?.displayName ?? "") {
+            onSent($0)
+            refresh += 1
         }
         .task(id: [showsMonth, showsMonth ? visibleMonth : week, refresh] as [AnyHashable]) {
             if showsMonth { await loadMonth(visibleMonth) } else { await load(week) }

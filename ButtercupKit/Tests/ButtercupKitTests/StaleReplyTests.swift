@@ -213,7 +213,7 @@ extension SignedInTests {
         await calls.resync()
         Server.failing = ["/functions/v1/answer-call": 500]
         Server.hold = ["/functions/v1/answer-call"]
-        let answer = Task { await calls.answer() }
+        let answer = Task { _ = await calls.answer(id: callA) }
         await held()
 
         calls.reset()
@@ -227,15 +227,42 @@ extension SignedInTests {
         let calls = try await CallStore(session: signedIn(paired: true))
         await calls.resync()
         Server.hold = ["/functions/v1/answer-call"]
-        let answer = Task { await calls.answer() }
+        let answer = Task { _ = await calls.answer(id: callA) }
         await held()
 
         calls.reset()
+        Server.ringing = callB
         await calls.resync()
         Server.release()
         await answer.value
 
         #expect(calls.phase == .incoming)
+        #expect(calls.call?.id == callB)
+    }
+
+    @Test func collidingRingAnsweredAfterResetIsIgnored() async throws {
+        let calls = try await CallStore(session: signedIn(paired: true))
+        Server.incoming = true
+        Server.hold = ["/functions/v1/start-call"]
+        let start = Task { await calls.startCall(video: false) }
+        await held()
+
+        calls.reset()
+        Server.release()
+        await start.value
+
+        #expect(calls.phase == .idle)
+        #expect(calls.call == nil)
+    }
+
+    @Test func resetTellsCallKitTheSessionEnded() async throws {
+        let calls = try await CallStore(session: signedIn(paired: true))
+        var ended = 0
+        calls.onEvent = { if case .sessionEnded = $0 { ended += 1 } }
+
+        calls.reset()
+
+        #expect(ended == 1)
     }
 
     @Test func endThatFailsAfterResetShowsNoErrorAndRefetchesNothing() async throws {

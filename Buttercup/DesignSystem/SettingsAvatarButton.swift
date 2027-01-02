@@ -2,15 +2,15 @@ import ButtercupKit
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var openSettings: () -> Void = {}
+    @Entry var showsSettings: Binding<Bool> = .constant(false)
 }
 
 struct SettingsAvatarButton: View {
     @Environment(SessionStore.self) private var session
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.showsSettings) private var showsSettings
 
     var body: some View {
-        Button(action: openSettings) {
+        Button { showsSettings.wrappedValue = true } label: {
             Avatar(profile: session.me, size: 36)
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)

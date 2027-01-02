@@ -30,6 +30,9 @@ public final class SessionStore {
     public private(set) var endedPartner: Profile?
     public private(set) var endedTint: String?
     public var onPairEnded: (@MainActor () -> Void)?
+    @ObservationIgnored var beforeSignOut: [@MainActor () async -> Void] = []
+    @ObservationIgnored var onSessionEnd: [@MainActor () -> Void] = []
+    public private(set) var signingOut = false
     public private(set) var previewing = false
     public private(set) var accepting = false
     private var restoredHint: Bool?
@@ -58,6 +61,8 @@ public final class SessionStore {
         if client.auth.currentSession != nil { loadCache() }
     }
 
+    public var isSignedIn: Bool { client.auth.currentSession != nil }
+
     @discardableResult
     public func refresh() async -> Bool {
         let was = state
@@ -81,6 +86,7 @@ public final class SessionStore {
             Self.defaults?.removeObject(forKey: Self.savedKey)
             state = .signedOut
             if was != .signedOut { onPairEnded?() }
+            onSessionEnd.forEach { $0() }
             return false
         }
         let fetched: [Profile]? = try? await client.from("profiles").select().execute().value
@@ -242,6 +248,9 @@ public final class SessionStore {
     }
 
     public func signOut() async {
+        guard !signingOut else { return }
+        signingOut = true
+        defer { signingOut = false }
         epoch += 1
         leftOnPurpose = false
         endedPartner = nil
@@ -251,7 +260,11 @@ public final class SessionStore {
         celebration = nil
         inviteError = nil
         prefill = nil
-        try? await client.auth.signOut()
+        for step in beforeSignOut {
+            await step()
+        }
+        let client = client
+        await giveUp(after: .seconds(5)) { try? await client.auth.signOut() }
         await refresh()
     }
 

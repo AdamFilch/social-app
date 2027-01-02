@@ -57,7 +57,7 @@ struct PairView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color("Background").ignoresSafeArea())
-        .environment(\.openSettings) { showsSettings = true }
+        .environment(\.showsSettings, $showsSettings)
         .sheet(isPresented: $showsSettings) {
             SettingsView(paired: false)
                 .presentationDetents([.medium, .large])

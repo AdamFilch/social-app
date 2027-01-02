@@ -14,6 +14,12 @@ final class NoteDraft {
     var history: [PKDrawing] = []
     var items: [NoteItem] = []
     var selection: NoteItem.ID?
+    var tab: NoteTab = .draw
+    var tool: DrawTool = .pen
+    var colour: InkColour = .ink
+    var text = ""
+    var textColour: InkColour = .ink
+    var font: NoteFont = .rounded
 
     var hasProgress: Bool {
         photo != nil || !drawing.strokes.isEmpty || !items.isEmpty

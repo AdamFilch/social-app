@@ -38,9 +38,18 @@ struct SettingsView: View {
                             leaveName = session.partner?.displayName ?? ""
                             confirmsLeave = true
                         }
-                        .disabled(!notes.outbox.isOnline)
+                        .disabled(!notes.outbox.isOnline || session.signingOut)
                     }
-                    Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+                    Button(role: .destructive) {
+                        Task { await session.signOut() }
+                    } label: {
+                        HStack {
+                            Text("Sign out")
+                            Spacer()
+                            if session.signingOut { ProgressView() }
+                        }
+                    }
+                    .disabled(session.signingOut)
                 } header: {
                     Text("Account")
                 } footer: {

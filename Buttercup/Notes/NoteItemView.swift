@@ -108,9 +108,10 @@ struct NoteItemView: View {
             let dy = y * halfHeight
             return CGPoint(x: center.x + dx * cosine - dy * sine, y: center.y + dx * sine + dy * cosine)
         }
-        let inside = (radius ... (side - radius))
+        let limit = max(radius, side - radius)
+        let inside = radius ... limit
         return corners.first { inside.contains($0.x) && inside.contains($0.y) }
-            ?? CGPoint(x: min(max(corners[0].x, radius), side - radius), y: min(max(corners[0].y, radius), side - radius))
+            ?? CGPoint(x: min(max(corners[0].x, radius), limit), y: min(max(corners[0].y, radius), limit))
     }
 
     private func nudge(_ dx: CGFloat, _ dy: CGFloat) {

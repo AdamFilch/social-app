@@ -33,6 +33,7 @@ class Server: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var endStatus = 200
     nonisolated(unsafe) static var status = "ringing"
     nonisolated(unsafe) static var incoming = false
+    nonisolated(unsafe) static var ringing = callA
     nonisolated(unsafe) static var paired = false
     nonisolated(unsafe) static var partner = secondUser
     nonisolated(unsafe) static var blank = false
@@ -52,6 +53,7 @@ class Server: URLProtocol, @unchecked Sendable {
         endStatus = 200
         status = "ringing"
         incoming = false
+        ringing = callA
         paired = false
         partner = secondUser
         blank = false
@@ -125,7 +127,7 @@ class Server: URLProtocol, @unchecked Sendable {
             profiles(paired)
         case "pairs": paired ? #"[{"created_at":"2026-01-01T00:00:00Z"}]"# : "[]"
         case "sounds": "[\(sound(UUID().uuidString)),\(sound(UUID().uuidString))]"
-        case "calls": "[\(call(callA))]"
+        case "calls": "[\(call(Self.ringing))]"
         case "start-call": #"{"call":\#(call(callA)),"incoming":\#(Self.incoming),\#(room)}"#
         case "answer-call": #"{"call":\#(call(id)),\#(room)}"#
         case "end-call": #"{"call":\#(call(id))}"#
@@ -201,6 +203,7 @@ struct SignedInTests {
         Server.reset()
         Server.paired = paired
         Server.expiresAt = expiresAt
+        UserDefaults.standard.removeObject(forKey: DeviceRegistrar.tokenKey)
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [Server.self]
         let network = SignedRequestsOnly.network(config)
@@ -212,6 +215,12 @@ struct SignedInTests {
         let session = SessionStore(client: client)
         try await session.signIn(email: "a@example.com", password: "password")
         return session
+    }
+
+    func callStore() async throws -> CallStore {
+        let store = try await CallStore(session: signedIn())
+        store.connect = { _, _, _ in try await Task.sleep(for: .seconds(30)) }
+        return store
     }
 
     func until(_ condition: () -> Bool) async {
