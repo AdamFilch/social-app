@@ -6,6 +6,7 @@ import SwiftUI
 struct InCallView: View {
     @Environment(SessionStore.self) private var session
     @Environment(CallStore.self) private var calls
+    @Environment(CallKitController.self) private var callKit
     @Environment(StickerLayer.self) private var stickers
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var meBig = false
@@ -248,7 +249,7 @@ struct InCallView: View {
             CallControlButton(symbol: "face.smiling", label: "Stickers", action: openPanel)
             Spacer(minLength: 0)
             CallControlButton(symbol: calls.micOn ? "mic" : "mic.slash", label: calls.micOn ? "Mute" : "Unmute", style: calls.micOn ? .frosted : .active) {
-                Task { await calls.toggleMic() }
+                callKit.toggleMute()
             }
             .accessibilityValue(calls.micOn ? "" : "Muted")
             Spacer(minLength: 0)
@@ -259,9 +260,8 @@ struct InCallView: View {
             Spacer(minLength: 0)
             RouteButton()
             Spacer(minLength: 0)
-            CallControlButton(symbol: "phone.down.fill", label: "End call", style: .end) {
-                Task { await calls.end() }
-            }
+            CallControlButton(symbol: "phone.down.fill", label: "End call", style: .end,
+                              action: callKit.end)
         }
     }
 
