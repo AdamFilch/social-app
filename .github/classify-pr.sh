@@ -52,9 +52,7 @@ elif [ "$gate" = none ]; then
   add CI waiting "gate has not finished on this commit"
 elif [ -n "$failed" ]; then
   add CI developer "failed: $failed"
-elif [ "$verifier" = pending ]; then
-  add CI human "every job passed; gate is red until the verifier sign-off"
-elif [ -n "$verifier" ] && [ "$verifier" != success ]; then
+elif [ "$verifier" = failure ] || [ "$verifier" = error ]; then
   add CI developer "every job passed; gate is red because the verifier failed"
 else
   add CI developer "gate is $gate; re-run it"
