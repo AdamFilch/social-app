@@ -153,6 +153,26 @@ extension SignedInTests {
         #expect(store.failure == nil)
     }
 
+    @Test func aRefusedHangUpLeavesTheRedialledCallAlone() async throws {
+        let store = try await callStore()
+        let first = Task { await store.startCall(video: false) }
+        await until { store.call?.id == callA }
+        Server.hold = ["POST end-call"]
+        let hangingUp = Task { await store.end() }
+        await until { !Server.held.isEmpty }
+        let redial = Task { await store.startCall(video: false) }
+        await until { store.call?.id == callA }
+
+        Server.answered = true
+        Server.release()
+        await hangingUp.value
+
+        #expect(!Server.sent("POST end-call").contains { $0.contains(#""ended""#) })
+        #expect(store.call?.id == callA)
+        first.cancel()
+        redial.cancel()
+    }
+
     @Test func signOutGivesUpOnACallThatIsNeverPlaced() async throws {
         let session = try await signedIn()
         let store = CallStore(session: session)

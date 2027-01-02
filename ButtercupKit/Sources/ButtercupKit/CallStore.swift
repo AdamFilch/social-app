@@ -292,7 +292,7 @@ extension CallStore {
     private func send(_ reason: String, for id: UUID) async {
         do { _ = try await invoke("end-call", ["call_id": id.uuidString, "reason": reason]) } catch {
             let answered = errorCode(error) == "invalid_transition" && ["cancelled", "missed"].contains(reason)
-            if answered { await send("ended", for: id) }
+            if answered, call?.id != id { await send("ended", for: id) }
         }
     }
 
