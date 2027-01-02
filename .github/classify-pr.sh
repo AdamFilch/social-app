@@ -113,6 +113,18 @@ case "$review" in
 esac
 
 risky=$("$here/high-risk-files.sh" "$pr")
+if grep -q '^supabase/migrations/' <<<"$risky"; then
+  unsafe=$(gh api --paginate "repos/$repo/pulls/$pr/files" | jq -s add |
+    "$here/safe-migration.py" "$repo" "$sha" devices,widget_push_tokens,pair_invites,pair_code_attempts)
+  if [ -z "$unsafe" ]; then
+    risky=$(grep -v '^supabase/migrations/' <<<"$risky" || true)
+    add "Database changes" "" "only additions, with tests"
+  else
+    more=$(($(wc -l <<<"$unsafe") - 1))
+    [ "$more" = 0 ] && more="" || more=" (and $more more)"
+    add "Database changes" human "merge by hand: $(head -n 1 <<<"$unsafe")$more"
+  fi
+fi
 if [ -n "$risky" ]; then
   shown=$(sort -u <<<"$risky" | head -n 5 | sed 's/.*/`&`/' | paste -sd ' ' -)
   count=$(sort -u <<<"$risky" | wc -l | tr -d ' ')

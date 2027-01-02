@@ -170,7 +170,9 @@ It merges a PR with a merge commit (`GITHUB_TOKEN`) only when all of these hold 
 2. The latest `gate` check run is `success`.
 3. The `verifier` and `code-review` statuses are both `success`.
 4. A comment by the owner or a collaborator contains `<!-- verifier-report sha=<head sha> -->`, and its grid has no ❌ or ⚠️ row.
-5. No changed file, renamed-from paths included, matches a glob in `.github/high-risk-paths.txt` (`*` crosses folders).
+5. No changed file, renamed-from paths included, matches a glob in `.github/high-risk-paths.txt` (`*` crosses folders). A migration is let through when `.github/safe-migration.py` finds only additions: new tables with row level security, types, indexes, optional or defaulted columns, functions, and rules or grants on tables and functions from the same file.
+   - Each new table needs a test that names it. Each new `public` function needs a `throws_ok` test that expects `42501` or `P0001`, and `revoke execute ... from public, anon`.
+   - Everything else in a migration waits for Adam, and so does any mention of `devices`, `widget_push_tokens`, `pair_invites` or `pair_code_attempts`.
 6. The branch isn't behind `main` and has no conflicts.
 
 A PR whose changed files, renamed-from paths included, are all under `.claude/` or the top-level `assets/` doesn't need the agents: a missing status passes condition 3 and condition 4 is skipped. A `failure` or `pending` status still blocks it, and so do the high-risk paths (`.claude/hooks/`, `.claude/settings.json`). Such a PR merges as soon as `gate` is green, so open it as a draft or label it `hold` if someone should read it first.
@@ -185,7 +187,7 @@ The classifier owns these labels; don't set them by hand. Several can show at on
 | `needs code-reviewer` | No code-review result on the head commit: run the `code-reviewer` agent |
 | `needs developer` | CI failed, the verifier found ❌, the review says "needs fixes", or the branch is behind or in conflict |
 | `needs human` | Adam must act: verifier ⚠️ rows (also after he approves them, because the merge is by hand), a "blocked" review, a high-risk path, a draft or `hold` |
-| `high risk` | Touches a path in `high-risk-paths.txt` (matched by `.github/high-risk-files.sh`). Adam merges these by hand |
+| `high risk` | Touches a path in `high-risk-paths.txt` (matched by `.github/high-risk-files.sh`), except a migration that `safe-migration.py` passes. Adam merges these by hand |
 
 `scripts/checks/classify-pr-selftest.sh` runs both scripts against a stub `gh`, one case per condition, in the `conventions` job. Add a case when you add a condition.
 
