@@ -50,6 +50,8 @@ Adds `pair_id` to `notes`, `sounds` and `calls` (set by a shared trigger on `not
 | A4 | Purge batching | Up to 20 pairs per run; storage removal in chunks of 100 | [44]: a tenth of the documented limit of 1,000 paths per call. Check `error` and never send an empty list, see the [architecture Risks](../architecture/onboarding-pairing.md#risks) | Claude — from the [44] spike |
 | [43] | Cron authentication | A secret key on `apikey`, `verify_jwt = false`, and the function checks the key itself against every key in `SUPABASE_SECRET_KEYS`, with a plain comparison rather than a constant-time one: the key is long and random and the call goes over a network. See [Scheduled job](#scheduled-job-new) | The legacy `service_role` key is [being retired](https://supabase.com/docs/guides/getting-started/api-keys), and `verify_jwt` also lets the `anon` key through. Accepting every secret key, not only `default`, lets a replacement key have any name; each of those keys already has full `service_role` access | Claude — from the [43] spike |
 | [42] D3 | Signed URL minted while paired | Accepted: it keeps working after the pair ends. No extra work here | The app creates no signed links, an ex could already have saved the files, and the 7-day purge removes them | User |
+| D1 | Files with no row | A partner can read one only if it was created after their pair's `created_at`. Accepted: a pair restored within 7 days keeps its `created_at`, so they can still read older ones | Stops a new partner from seeing what was made for the old one. Decided 2026-12-25 | User |
+| A5 | Reading a pair's file paths | In pages, ordered by `id`, until a page comes back empty | `max_rows = 1000` in `supabase/config.toml` caps every Data API reply, without an error. Reading once would delete the rows of a large pair and leave its other files behind for good | Claude — from the config |
 
 ## Overview
 `current_pair_id()` ([33]) is the one lookup every policy uses, written as `(select public.current_pair_id())` so Postgres runs it once per statement. A row is visible when its `pair_id` equals the caller's current pair. When the pair ends, `current_pair_id()` is null for both people, so nothing matches. A reactivation brings the same `pair_id` back.
@@ -59,7 +61,7 @@ Questions the data answers:
 2. **Which files belong to a pair?** → `notes.image_path` and `sounds.audio_path` where `pair_id = $1`.
 
 Non-obvious design decisions:
-1. **Storage reads follow the table rows.** The read policy stays folder-based (own or current partner) and also hides any file whose row belongs to another pair. A `check` on `notes.image_path` ties each file to one row in its sender's folder, as `sounds` already does. A file with no row (before the insert, or after the delete) is readable by the folder's owner and their current partner. [42] tested this.
+1. **Storage reads follow the table rows.** The read policy stays folder-based (own or current partner) and also hides any file whose row belongs to another pair. A `check` on `notes.image_path` ties each file to one row in its sender's folder, as `sounds` already does. A file with no row (before the insert, or after the delete) is readable by the folder's owner, and by their current partner if it was created after their pair was ([D1](#decision-log)). [42] tested all but that last condition, which was tested later the same way.
 2. **The purge deletes files first, then the `pairs` row.** The row delete cascades to notes, favourites, sounds and calls. A crashed run leaves the row in place and is retried the next day; deleting a file twice is harmless.
 3. **Re-pair and purge never race.** `accept_invite` reactivates only rows ended within 7 days; the purge touches only older ones ([33]).
 
@@ -90,7 +92,7 @@ Non-obvious design decisions:
 | **new** `set_pair_id()` | Shared trigger function, see [A1](#decision-log) |
 
 ### Storage read policies
-Text that passed the [42] spike, to copy into the migration after the scope columns:
+Text that passed the [42] spike, with the `created_at` condition for [D1](#decision-log) added and tested afterwards on the local stack, to copy into the migration after the scope columns:
 
 ```sql
 alter table public.notes add check (image_path = sender_id::text || '/' || id::text || '.heic');
@@ -114,6 +116,7 @@ alter policy "notes bucket select own or partner" on storage.objects using (
     or case
       when (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       then public.is_paired_with(((storage.foldername(name))[1])::uuid)
+        and created_at >= (select p.created_at from public.pairs p where p.id = public.current_pair_id())
       else false
     end
   )
@@ -125,6 +128,7 @@ alter policy "sounds bucket select own or partner" on storage.objects using (
     or case
       when (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       then public.is_paired_with(((storage.foldername(name))[1])::uuid)
+        and created_at >= (select p.created_at from public.pairs p where p.id = public.current_pair_id())
       else false
     end
   )
@@ -139,16 +143,18 @@ alter policy "sounds bucket select own or partner" on storage.objects using (
 | Either person after the pair ended, files that have a row, their own uploads included | No |
 | Either person after a re-pair within 7 days | Yes |
 | The folder's owner, a file with no row | Yes, always |
-| The owner's current partner, a file with no row | Yes, **even a new partner** |
+| The owner's current partner, a file with no row created after their pair | Yes |
+| The owner's current partner, a file with no row created before their pair | No. After a re-pair within 7 days this covers only files from before the original pairing |
 
 Why each part is there:
 - Without the `has_hidden_row` condition, the ex reads and lists everything they uploaded.
 - Without the `check` on `image_path`, someone in a new pair can insert a note that points at an old pair's file, their own or their ex's, and purging the new pair would delete that file.
+- Without the `created_at` condition, a new partner reads files with no row that were made for the old one.
 - A policy that needs a visible row hides a partner's file once its row is deleted, so `storage.remove` returns an empty list and leaves the file behind. Sounds delete the row first ([A3](#decision-log)). `has_hidden_row` is false for a deleted row, so removal still works.
 
 `has_hidden_row` repeats the `pair_id` rule of the table policies. If `notes` or `sounds` select ever hides rows for another reason, change it too. It is also callable as an RPC, where for `notes` and `sounds` it only says whether a path the caller already knows has a row outside their current pair.
 
-A file has no row if its row was deleted and the removal failed, or if it was uploaded and its row was never inserted. Either way it stays readable by the folder's owner and by whoever is their partner later, a new one included, and the purge never finds it (open item 44).
+A file has no row if its row was deleted and the removal failed, or if it was uploaded and its row was never inserted. Either way it stays readable by the folder's owner, but not by a partner from a later pair, and the purge never finds it (open item 44).
 
 ### Scheduled job (**new**)
 `purge-ended-pairs`, daily: `pg_cron` calls the Edge Function with `net.http_post` (`pg_net`), reading the project URL and a secret key (`sb_secret_...`) from Vault. The [43] spike ran the text below on the local stack (CLI 2.121.0, `pg_net` 0.20.4, Docker Desktop on macOS). Nothing was run on hosted or on Linux.
@@ -322,7 +328,7 @@ Hosted plan: the docs pages for `pg_cron`, `pg_net` and Vault name no plan requi
 **What it does:**
 1. Rejects any caller that doesn't send one of the project's secret keys on `apikey` ([Function config and caller check](#function-config-and-caller-check)).
 2. Picks up to 20 pairs with `ended_at < now() - interval '7 days'`.
-3. For each: collects `notes.image_path` and `sounds.audio_path` by `pair_id`, removes them with `storage.from(bucket).remove(paths)` in chunks, then runs `delete from pairs where id = $1 and ended_at < now() - interval '7 days'`.
+3. For each: collects every `notes.image_path` and `sounds.audio_path` by `pair_id`, in pages ([A5](#decision-log)), removes them with `storage.from(bucket).remove(paths)` in chunks, then runs `delete from pairs where id = $1 and ended_at < now() - interval '7 days'`.
 4. Returns `{purged: n}`.
 
 **Edge cases:** a missing file is fine. A failed chunk stops that pair and leaves its row for tomorrow. A pair reactivated mid-run is skipped by the `ended_at` guard on the delete.
@@ -339,7 +345,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 |---|---|
 | `pair_id not null` on notes, sounds, calls | Any insert that bypasses the trigger or runs for an unpaired sender fails with `not_paired`. `Outbox` handles this in [41] |
 | RLS by pair | Seed notes, sounds and calls need the backfill; `seed.sql` inserts run as superuser and rely on `sender_id` |
-| Storage select by row | A file with a row is unreadable by anyone outside that pair, and by everyone once it ends. A file whose row is deleted stays readable by the folder's owner and their current partner. The owner can remove it, and for sounds so can the partner, so the existing delete-row-then-file order keeps working |
+| Storage select by row | A file with a row is unreadable by anyone outside that pair, and by everyone once it ends. A file whose row is deleted stays readable by the folder's owner and by the partner they had when it was created. The owner can remove it, and for sounds so can the partner, so the existing delete-row-then-file order keeps working |
 | `check` on `notes.image_path` | The `'old'` path in `rls_rpc.test.sql` line 78 must become `<sender_id>/<id>.heic`; that is the only existing test the constraint breaks. The app and the seed already write this form |
 | `sounds.test.sql`, `rls_rpc.test.sql`, `calls_rules.test.sql`, function tests | Update expectations; add the ex-partner cases |
 
@@ -361,7 +367,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 - [ ] AC3: Re-pairing 2A↔2B within 7 days brings all of it back with the same `pair_id`.
 - [ ] AC4: A client-supplied `pair_id` is overwritten by the trigger; an unpaired sender gets `not_paired`.
 - [ ] AC5: `set_sound_position` and `reorder_sounds` only see the caller's current pair; a new partner's sounds don't shift the old partner's order.
-- [ ] AC6: `purge-ended-pairs` rejects a non-service caller, purges only pairs ended over 7 days ago (rows cascade, files gone from both buckets), leaves younger ended pairs and active pairs alone, and is safe to run twice.
+- [ ] AC6: `purge-ended-pairs` rejects a non-service caller, purges only pairs ended over 7 days ago (rows cascade, files gone from both buckets), leaves younger ended pairs and active pairs alone, and is safe to run twice. A pair with more than 1,000 notes leaves no file behind.
 - [ ] AC7: The cron runs the function locally through `pg_net` (shown by a manual `select cron.schedule` trigger or direct `net.http_post`).
 - [ ] AC8: `start-call` stores `calls.pair_id` of the active pair.
 - [ ] AC9: `supabase db reset && supabase test db && supabase db lint` and the function tests pass.
@@ -370,7 +376,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 - **Spike answers**: build with the answers recorded by [42] (storage read policy text), [43] ([scheduled job](#scheduled-job-new): migration, config, caller check, Vault steps) and [44] (chunk size).
 - **Migration**: [Data Model](#data-model).
 - **Edge Functions**: [Writers](#writers).
-- **Tests**: pgTAP and Deno for paired, partner, stranger and ex. For storage also cover: the ex cannot read their own uploads; a note insert by a caller who is in a new pair (an unpaired one gets `not_paired` first), with their own old path under a new id or with an ex's path, fails with `23514`; `anon` cannot execute `has_hidden_row`; neither a new partner nor the owner can delete a hidden old-pair file; a partner can remove a sound file after deleting its row; and an upload with no row yet succeeds.
+- **Tests**: pgTAP and Deno for paired, partner, stranger and ex. For storage also cover: the ex cannot read their own uploads; a note insert by a caller who is in a new pair (an unpaired one gets `not_paired` first), with their own old path under a new id or with an ex's path, fails with `23514`; `anon` cannot execute `has_hidden_row`; neither a new partner nor the owner can delete a hidden old-pair file; a partner can remove a sound file after deleting its row; and an upload with no row yet succeeds. For a file with no row ([D1](#decision-log)), in both buckets: a new partner cannot read one created before their pair and can read one created after it, and a partner restored within 7 days can read one from the original pair. For the purge ([A5](#decision-log)): a pair with more than 1,000 notes.
 
 ## Features Catalog
 - **Extends**: #1 Accounts and pairing. Also touches the notes, sounds and calls entries' visibility rules.
@@ -384,7 +390,7 @@ Selects the active pair's `id` (already filtered in [33]) and adds it to the `ca
 |---|---|---|---|
 | A signed URL minted before leaving works until it expires | Low | An ex could fetch a file they could already download while paired | Accepted ([42] D3): the app mints none, and the purge deletes the pair's files after 7 days |
 | A new partner deletes old-pair sound files in your folder by guessing the UUID path | Low | Lost old files | A file with a row is hidden, so it cannot be deleted either (tested). Only a file with no row is exposed |
-| A file with no row (removal failed after the row was deleted, or the row was never inserted) follows its owner into a new pair: the new partner can list and read it, and delete it if it is a sound file | Low | Old audio or a note seen by someone else; the purge never removes it | Open item 44, for Adam to accept or close |
+| A file with no row (removal failed after the row was deleted, or the row was never inserted) is never found by the purge | Low | It stays in storage, readable by its owner only once the pair is over | A new partner cannot read it ([D1](#decision-log)). Removing it is open item 44 |
 
 ---
 *Status: READY — ticket [34]*
